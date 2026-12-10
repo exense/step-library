@@ -30,6 +30,7 @@ A plan never holds the address of the application. `Playwright_Start` takes an a
 - [Selectors](#selectors)
 - [The options input](#the-options-input)
 - [Measures: Action_Name](#measures-action_name)
+- [Debug screenshots](#debug-screenshots)
 - [Errors, screenshots and timing](#errors-screenshots-and-timing)
 - [Browsers on the agent](#browsers-on-the-agent)
 - [Not supported yet](#not-supported-yet)
@@ -348,6 +349,7 @@ Acts on the element given by `locator`. Each action first waits until the elemen
 | `target` | string | for `dragTo` | The selector of the element to drop onto |
 | `options` | object | no | The [options](#the-options-input) of the Playwright method |
 | `Action_Name` | string | no | The name of a [custom measure](#measures-action_name) around the action |
+| `debug` | boolean | no | If `true`, attaches a [screenshot](#debug-screenshots) after the keyword, whatever its status; overrides the `playwright_debug` parameter |
 
 | `action` | Does | `value` / `target` | Playwright method | Options |
 |---|---|---|---|---|
@@ -423,6 +425,7 @@ Reads a property of the element given by `locator` and returns it as the output 
 | `name` | string | for `attribute` | The name of the attribute |
 | `options` | object | no | The options of the Playwright method |
 | `Action_Name` | string | no | The name of a custom measure around the read |
+| `debug` | boolean | no | If `true`, attaches a [screenshot](#debug-screenshots) after the keyword, whatever its status; overrides the `playwright_debug` parameter |
 
 | `property` | Output `value` | Playwright method | Options |
 |---|---|---|---|
@@ -462,6 +465,7 @@ Asserts on the element given by `locator`, or on the page. It retries until the 
 | `not` | boolean | no | `true`: the assertion must not hold. Default `false` |
 | `options` | object | no | The options of the Playwright assertion |
 | `Action_Name` | string | no | The name of a custom measure around the assertion |
+| `debug` | boolean | no | If `true`, attaches a [screenshot](#debug-screenshots) after the keyword, whatever its status; overrides the `playwright_debug` parameter |
 
 | `assertion` | Holds when | `expected` | Options |
 |---|---|---|---|
@@ -515,6 +519,7 @@ Acts on the page.
 | `value` | string | per action | The path, pattern or load state |
 | `options` | object | no | The options of the Playwright method |
 | `Action_Name` | string | no | The name of a custom measure around the action |
+| `debug` | boolean | no | If `true`, attaches a [screenshot](#debug-screenshots) after the keyword, whatever its status; overrides the `playwright_debug` parameter |
 
 | `action` | Does | `value` | Playwright method | Options |
 |---|---|---|---|---|
@@ -577,11 +582,44 @@ The same rules apply to `launchOptions` and `contextOptions` of `Playwright_Star
 
 Use it in performance and monitoring plans to name the steps that matter in business terms, such as `Search` or `Add to cart`. Those measures appear in Step's analytics and can be checked with performance assertions.
 
+## Debug screenshots
+
+In debug mode, `Playwright_Action`, `Playwright_Get`, `Playwright_Expect` and `Playwright_Page` attach `screenshot.png` (`image/png`), a screenshot of the page after the keyword, whatever its status: `PASSED`, `FAILED` or `TECHNICAL_ERROR`. `Playwright_Start` and `Playwright_Stop` take no screenshot.
+
+| Set | Where | Applies to |
+|---|---|---|
+| The `playwright_debug` parameter, `true` | A Step parameter (Parameters screen, or a `set` in the plan) | Every operation keyword of the execution |
+| The `debug` input, `true` or `false` | One keyword call | That call only, overriding the parameter |
+
+- **The screenshot is taken after the operation and its measure:** the `Action_Name` measure does not include it, but the keyword's own measure does.
+- **A failed keyword has a single screenshot,** the one taken at the failure.
+- **Use it for setting up or troubleshooting a plan,** not in load tests: every keyword then sends an image to the controller.
+
+Turning it on for one execution, through the parameter:
+
+```yaml
+- set:
+    key: "playwright_debug"
+    value: "true"
+```
+
+Or with the parameter off, for one step:
+
+```yaml
+- callKeyword:
+    nodeName: "Search"
+    keyword: "Playwright_Action"
+    inputs:
+      - locator: "role=button[name=\"Search\"]"
+      - action: "click"
+      - debug: true
+```
+
 ## Errors, screenshots and timing
 
 - **Business error** (the step is `FAILED`): an element not found in time, or an assertion that does not hold. The application did not behave as expected.
 - **Technical error:** anything else, such as a wrong input, an unknown option, a selector matching several elements, a registry problem, or a call with no browser in the session.
-- **A failed keyword attaches `screenshot.png`,** a screenshot of the page at the moment of the failure.
+- **A failed keyword attaches `screenshot.png`,** a screenshot of the page at the moment of the failure. In [debug mode](#debug-screenshots), every operation keyword attaches one.
 - **An input the operation does not use is refused,** as is a missing one it needs. The error names the inputs the operation takes.
 - **Actions wait for their element:** 30 seconds by default, or the `timeout` option. Assertions retry for 5 seconds by default.
 - **Check a result that appears later with `Playwright_Expect`,** which retries. `Playwright_Get` followed by an `assert` reads once, possibly before the page has updated.

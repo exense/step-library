@@ -62,6 +62,9 @@ keywords:
           Action_Name:
             type: string
             description: "If given, the name of a custom measure recorded around the action. No measure is recorded without it."
+          debug:
+            type: boolean
+            description: "If true, attaches a screenshot of the page after the keyword, whatever its status. Overrides the playwright_debug parameter for this keyword."
         required: [locator, action]
   - GeneralScript:
       name: Playwright_Get
@@ -87,6 +90,9 @@ keywords:
           Action_Name:
             type: string
             description: "If given, the name of a custom measure recorded around the read. No measure is recorded without it."
+          debug:
+            type: boolean
+            description: "If true, attaches a screenshot of the page after the keyword, whatever its status. Overrides the playwright_debug parameter for this keyword."
         required: [locator, property]
   - GeneralScript:
       name: Playwright_Expect
@@ -115,6 +121,9 @@ keywords:
           Action_Name:
             type: string
             description: "If given, the name of a custom measure recorded around the assertion. No measure is recorded without it."
+          debug:
+            type: boolean
+            description: "If true, attaches a screenshot of the page after the keyword, whatever its status. Overrides the playwright_debug parameter for this keyword."
         required: [assertion]
   - GeneralScript:
       name: Playwright_Page
@@ -137,6 +146,9 @@ keywords:
           Action_Name:
             type: string
             description: "If given, the name of a custom measure recorded around the action. No measure is recorded without it."
+          debug:
+            type: boolean
+            description: "If true, attaches a screenshot of the page after the keyword, whatever its status. Overrides the playwright_debug parameter for this keyword."
         required: [action]
 plans:
   - name: "OpenCart - Add a MacBook Air to the cart"

@@ -476,6 +476,58 @@ public class PlaywrightKeywordsTest {
         Assert.assertNotNull(attachment(failed, PlaywrightKeywords.SCREENSHOT_ATTACHMENT));
     }
 
+    @Test
+    public void withoutDebugAPassingKeywordHasNoScreenshot() throws Exception {
+        start();
+        Assert.assertNull(screenshotOf(ok("Playwright_Get", in("locator", "#name", "property", "value"))));
+    }
+
+    @Test
+    public void theDebugParameterAttachesAScreenshotToEveryOperationKeyword() throws Exception {
+        Map<String, String> debug = new java.util.HashMap<>(Map.of(PlaywrightKeywords.DEBUG_PARAMETER, "true"));
+        Output<JsonObject> started = context.run("Playwright_Start", in("applicationId", "shop", "environmentId",
+            "test"), debug);
+        Assert.assertNull("not Playwright_Start", started.getError());
+        Assert.assertNull(screenshotOf(started));
+        for (String[] call : new String[][] {
+            {"Playwright_Action", in("locator", "#name", "action", "fill", "value", "Ada")},
+            {"Playwright_Get", in("locator", "#name", "property", "value")},
+            {"Playwright_Expect", in("locator", "#name", "assertion", "hasValue", "expected", "Ada")},
+            {"Playwright_Page", in("action", "reload")}}) {
+            Output<JsonObject> output = context.run(call[0], call[1], debug);
+            Assert.assertNull(call[0], output.getError());
+            Attachment screenshot = screenshotOf(output);
+            Assert.assertNotNull(call[0] + " has a screenshot", screenshot);
+            Assert.assertEquals(PlaywrightKeywords.SCREENSHOT_MIME_TYPE, screenshot.getMimeType());
+        }
+        Assert.assertNull("not Playwright_Stop", screenshotOf(context.run("Playwright_Stop", "{}", debug)));
+    }
+
+    @Test
+    public void theDebugInputOverridesTheParameter() throws Exception {
+        start();
+        Assert.assertNotNull("on by input", screenshotOf(ok("Playwright_Get", in("locator", "#name", "property",
+            "value", "debug", true))));
+        Output<JsonObject> off = context.run("Playwright_Get", in("locator", "#name", "property", "value", "debug",
+            false), new java.util.HashMap<>(Map.of(PlaywrightKeywords.DEBUG_PARAMETER, "true")));
+        Assert.assertNull(off.getError());
+        Assert.assertNull("off by input", screenshotOf(off));
+    }
+
+    @Test
+    public void aFailedKeywordInDebugHasOneScreenshot() throws Exception {
+        start();
+        Output<JsonObject> failed = run("Playwright_Expect", in("locator", "#result", "assertion", "visible",
+            "options", Map.of("timeout", 200), "debug", true));
+        Assert.assertNotNull(failed.getError());
+        Assert.assertEquals(1, failed.getAttachments().stream()
+            .filter(a -> PlaywrightKeywords.SCREENSHOT_ATTACHMENT.equals(a.getName())).count());
+    }
+
+    private static Attachment screenshotOf(Output<JsonObject> output) {
+        return attachment(output, PlaywrightKeywords.SCREENSHOT_ATTACHMENT);
+    }
+
     /** The events of a trace: the text of the .trace entries of its zip. */
     private static String traceEvents(Attachment trace) throws Exception {
         StringBuilder events = new StringBuilder();

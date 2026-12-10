@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -57,6 +58,10 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
     static final String TOOL = "playwright";
     static final String NO_BROWSER = "No browser in this session: call Playwright_Start first, within a Session.";
     static final String ACTION_NAME = "Action_Name";
+    /** The input by which an operation keyword overrides the {@link #DEBUG_PARAMETER} parameter. */
+    static final String DEBUG = "debug";
+    /** The Step parameter that turns on the debug screenshot for every operation keyword. */
+    static final String DEBUG_PARAMETER = "playwright_debug";
     static final String TRACE_ATTACHMENT = "trace.zip";
     static final String VIDEO_ATTACHMENT = "video.webm";
     static final String SCREENSHOT_ATTACHMENT = "screenshot.png";
@@ -206,7 +211,9 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
                        @Input(name = "value") String value,
                        @Input(name = "target") String target,
                        @Input(name = "options") Map<String, Object> options,
-                       @Input(name = ACTION_NAME) String actionName) {
+                       @Input(name = ACTION_NAME) String actionName,
+                       @Input(name = DEBUG) Boolean debug) {
+        this.debug = debug;
         ElementAction operation = Operation.parse(ElementAction.values(), action, "action");
         Call call = new Call(requireSession(), "Playwright_Action", "action", operation, locator,
             inputs("value", value, "target", target), options, false);
@@ -223,7 +230,9 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
                     @Input(name = "property", required = true) String property,
                     @Input(name = "name") String name,
                     @Input(name = "options") Map<String, Object> options,
-                    @Input(name = ACTION_NAME) String actionName) {
+                    @Input(name = ACTION_NAME) String actionName,
+                    @Input(name = DEBUG) Boolean debug) {
+        this.debug = debug;
         ElementProperty operation = Operation.parse(ElementProperty.values(), property, "property");
         Call call = new Call(requireSession(), "Playwright_Get", "property", operation, locator,
             inputs("name", name), options, false);
@@ -246,7 +255,9 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
                        @Input(name = "expected") String expected,
                        @Input(name = "not", defaultValue = "false") Boolean not,
                        @Input(name = "options") Map<String, Object> options,
-                       @Input(name = ACTION_NAME) String actionName) {
+                       @Input(name = ACTION_NAME) String actionName,
+                       @Input(name = DEBUG) Boolean debug) {
+        this.debug = debug;
         Assertion operation = Operation.parse(Assertion.values(), assertion, "assertion");
         Call call = new Call(requireSession(), "Playwright_Expect", "assertion", operation, locator,
             inputs("locator", locator, "expected", expected), options, Boolean.TRUE.equals(not));
@@ -262,7 +273,9 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
     public void page(@Input(name = "action", required = true) String action,
                      @Input(name = "value") String value,
                      @Input(name = "options") Map<String, Object> options,
-                     @Input(name = ACTION_NAME) String actionName) {
+                     @Input(name = ACTION_NAME) String actionName,
+                     @Input(name = DEBUG) Boolean debug) {
+        this.debug = debug;
         PageAction operation = Operation.parse(PageAction.values(), action, "action");
         Call call = new Call(requireSession(), "Playwright_Page", "action", operation, null,
             inputs("value", value), options, false);
@@ -309,20 +322,58 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
      */
     @Override
     public boolean onError(Exception e) {
-        PlaywrightSession playwrightSession = session != null ? session.get(PlaywrightSession.class) : null;
-        if (playwrightSession != null && !playwrightSession.isClosed()) {
+        PlaywrightSession playwrightSession = openSession();
+        if (playwrightSession != null) {
             playwrightSession.markFailed();
             attachScreenshot(playwrightSession);
         }
         return super.onError(e);
     }
 
+    /**
+     * In debug mode, attaches a screenshot of the page to an operation keyword whatever its outcome, taken after the
+     * operation and its measure. Debug mode is the {@link #DEBUG} input of the keyword if given, otherwise the
+     * {@link #DEBUG_PARAMETER} parameter. A failed keyword already has its screenshot from {@link #onError}.
+     */
+    @Override
+    public void afterKeyword(String keywordName, Keyword annotation) {
+        try {
+            PlaywrightSession playwrightSession = openSession();
+            if (OPERATION_KEYWORDS.contains(keywordName) && !screenshotAttached && playwrightSession != null
+                && isDebug()) {
+                attachScreenshot(playwrightSession);
+            }
+        } finally {
+            super.afterKeyword(keywordName, annotation);
+        }
+    }
+
+    static final Set<String> OPERATION_KEYWORDS = Set.of("Playwright_Action", "Playwright_Get", "Playwright_Expect",
+        "Playwright_Page");
+
+    /** Set by the operation keywords from their {@link #DEBUG} input, null when not given. */
+    private Boolean debug;
+    private boolean screenshotAttached;
+
+    private boolean isDebug() {
+        if (debug != null) {
+            return debug;
+        }
+        return properties != null && Boolean.parseBoolean(String.valueOf(properties.get(DEBUG_PARAMETER)).trim());
+    }
+
+    private PlaywrightSession openSession() {
+        PlaywrightSession playwrightSession = session != null ? session.get(PlaywrightSession.class) : null;
+        return playwrightSession != null && !playwrightSession.isClosed() ? playwrightSession : null;
+    }
+
     private void attachScreenshot(PlaywrightSession playwrightSession) {
         try {
             output.addAttachment(AttachmentHelper.generateAttachmentFromByteArray(
                 playwrightSession.getPage().screenshot(), SCREENSHOT_ATTACHMENT, SCREENSHOT_MIME_TYPE));
+            screenshotAttached = true;
         } catch (RuntimeException screenshotError) {
-            logger.warn("Could not take a screenshot of the failure", screenshotError);
+            logger.warn("Could not take a screenshot of the page", screenshotError);
         }
     }
 
