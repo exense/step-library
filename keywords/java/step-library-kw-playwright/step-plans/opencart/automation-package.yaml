@@ -1,0 +1,286 @@
+version: 1.3.0
+name: "SED-5061 OpenCart Playwright"
+keywords:
+  - GeneralScript:
+      name: Playwright_Start
+      description: Opens the web application given by the applicationId and environmentId of the application registry in a browser, and keeps it in the session for the other Playwright keywords.
+      scriptLanguage: java
+      scriptFile: step-library-kw-playwright.jar
+      schema:
+        type: object
+        properties:
+          applicationId:
+            type: string
+            description: The id of the application in the application registry.
+          environmentId:
+            type: string
+            description: The id of the target environment of the application in the application registry.
+        required:
+          - applicationId
+          - environmentId
+  - GeneralScript:
+      name: Playwright_Stop
+      description: Closes the browser opened by Playwright_Start. Does nothing if none is open.
+      scriptLanguage: java
+      scriptFile: step-library-kw-playwright.jar
+      schema:
+        type: object
+        properties: {}
+        required: []
+  - GeneralScript:
+      name: Playwright_Action
+      description: "Acts on the element given by its Playwright selector: click, dblclick, hover, fill, type, press, check, uncheck, select, clear, focus, scrollIntoView, upload or dragTo. The action waits until the element can take it."
+      scriptLanguage: java
+      scriptFile: step-library-kw-playwright.jar
+      schema:
+        type: object
+        properties:
+          locator:
+            type: string
+            description: The Playwright selector of the element, e.g. role=button[name="Register"]. It must match a single element.
+          action:
+            type: string
+            enum:
+              - click
+              - dblclick
+              - hover
+              - fill
+              - type
+              - press
+              - check
+              - uncheck
+              - select
+              - clear
+              - focus
+              - scrollIntoView
+              - upload
+              - dragTo
+            description: The action to perform on the element.
+          value:
+            type: string
+            description: Required by fill (the text replacing the content), type (the text typed key by key), press (a key such as Enter or Control+A), select (the value or label of the option) and upload (the path of the file on the agent). Not used by the other actions.
+          target:
+            type: string
+            description: "Required by dragTo: the Playwright selector of the element to drop onto. Not used by the other actions."
+          options:
+            type: object
+            description: 'Options of the Playwright method of the action, e.g. {"timeout": 5000} or for click {"button": "right", "modifiers": ["Control"]}. An unknown option fails with the allowed ones.'
+          Action_Name:
+            type: string
+            description: If given, the name of a custom measure recorded around the action. No measure is recorded without it.
+        required:
+          - locator
+          - action
+  - GeneralScript:
+      name: Playwright_Get
+      description: "Reads a property of the element given by its Playwright selector, returned as the output value: text, value, attribute (given by name), count, visible, enabled or checked. It reads once: to wait for a value, use Playwright_Expect."
+      scriptLanguage: java
+      scriptFile: step-library-kw-playwright.jar
+      schema:
+        type: object
+        properties:
+          locator:
+            type: string
+            description: "The Playwright selector of the element, e.g. #result. Except for count, it must match a single element."
+          property:
+            type: string
+            enum:
+              - text
+              - value
+              - attribute
+              - count
+              - visible
+              - enabled
+              - checked
+            description: "The property to read: the visible text, the value of a field, an attribute, the number of matching elements, or whether the element is visible, enabled or checked."
+          name:
+            type: string
+            description: "Required by attribute: the name of the attribute. Not used by the other properties."
+          options:
+            type: object
+            description: 'Options of the Playwright method of the property, e.g. {"timeout": 5000}. An unknown option fails with the allowed ones.'
+          Action_Name:
+            type: string
+            description: If given, the name of a custom measure recorded around the read. No measure is recorded without it.
+        required:
+          - locator
+          - property
+  - GeneralScript:
+      name: Playwright_Expect
+      description: Asserts on the element given by its Playwright selector (hasText, containsText, hasValue, hasCount, visible, hidden, enabled, checked) or on the page (hasURL, hasTitle), retrying until it holds or the timeout option (5 seconds by default) expires. With not, the assertion must not hold.
+      scriptLanguage: java
+      scriptFile: step-library-kw-playwright.jar
+      schema:
+        type: object
+        properties:
+          locator:
+            type: string
+            description: "Required by the element assertions: the Playwright selector of the element. Not used by hasURL and hasTitle."
+          assertion:
+            type: string
+            enum:
+              - hasText
+              - containsText
+              - hasValue
+              - hasCount
+              - visible
+              - hidden
+              - enabled
+              - checked
+              - hasURL
+              - hasTitle
+            description: The assertion to verify, retrying until it holds.
+          expected:
+            type: string
+            description: Required by hasText, containsText, hasValue, hasCount (a number), hasURL (a path relative to the address of the application) and hasTitle. Not used by the other assertions.
+          not:
+            type: boolean
+            description: If true, the assertion must not hold. False by default.
+          options:
+            type: object
+            description: 'Options of the Playwright assertion, e.g. {"timeout": 10000} or for hasText {"ignoreCase": true}. An unknown option fails with the allowed ones.'
+          Action_Name:
+            type: string
+            description: If given, the name of a custom measure recorded around the assertion. No measure is recorded without it.
+        required:
+          - assertion
+  - GeneralScript:
+      name: Playwright_Page
+      description: "Acts on the page: navigate (to the path given as value, relative to the address of the application), back, forward, reload, waitForURL (path or glob pattern as value) or waitForLoadState (load, domcontentloaded or networkidle as value)."
+      scriptLanguage: java
+      scriptFile: step-library-kw-playwright.jar
+      schema:
+        type: object
+        properties:
+          action:
+            type: string
+            enum:
+              - navigate
+              - back
+              - forward
+              - reload
+              - waitForURL
+              - waitForLoadState
+            description: The action to perform on the page.
+          value:
+            type: string
+            description: Required by navigate (a path relative to the address of the application, never an address) and waitForURL (such a path, or a glob pattern such as **/account/*). Optional for waitForLoadState (load by default, domcontentloaded or networkidle).
+          options:
+            type: object
+            description: 'Options of the Playwright method of the action, e.g. {"timeout": 30000} or for navigate {"waitUntil": "networkidle"}. An unknown option fails with the allowed ones.'
+          Action_Name:
+            type: string
+            description: If given, the name of a custom measure recorded around the action. No measure is recorded without it.
+        required:
+          - action
+plans:
+  - name: "OpenCart - Add a MacBook Air to the cart"
+    root:
+      testCase:
+        children:
+          - session:
+              children:
+                - callKeyword:
+                    nodeName: "Open the shop"
+                    keyword: "Playwright_Start"
+                    inputs:
+                      - applicationId: "opencart"
+                      - environmentId: "demo"
+                - callKeyword:
+                    nodeName: "Enter the search term"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: 'role=textbox[name="Search"]'
+                      - action: "fill"
+                      - value: "MacBook"
+                - callKeyword:
+                    nodeName: "Search"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: 'role=textbox[name="Search"]'
+                      - action: "press"
+                      - value: "Enter"
+                      - Action_Name: "Search"
+                - callKeyword:
+                    nodeName: "Search results shown"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - assertion: "hasTitle"
+                      - expected: "Search - MacBook"
+                - callKeyword:
+                    nodeName: "Open the MacBook Air"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: 'h4 >> text="MacBook Air"'
+                      - action: "click"
+                      - Action_Name: "Open product"
+                - callKeyword:
+                    nodeName: "Product page shown"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - assertion: "hasTitle"
+                      - expected: "MacBook Air"
+                - callKeyword:
+                    nodeName: "Read the price"
+                    keyword: "Playwright_Get"
+                    inputs:
+                      - locator: "#content ul.list-unstyled h2"
+                      - property: "text"
+                    children:
+                      - assert:
+                          actual: "value"
+                          operator: "EQUALS"
+                          expected: "$1,202.00"
+                - callKeyword:
+                    nodeName: "Set the quantity"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: 'role=textbox[name="Qty"]'
+                      - action: "fill"
+                      - value: "2"
+                - callKeyword:
+                    nodeName: "Add to the cart"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: "#button-cart"
+                      - action: "click"
+                      - Action_Name: "Add to cart"
+                - callKeyword:
+                    nodeName: "Confirmation shown"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - locator: ".alert-success"
+                      - assertion: "containsText"
+                      - expected: "Success: You have added MacBook Air"
+                      - options: {timeout: 10000}
+                - callKeyword:
+                    nodeName: "Cart counts 2 items"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - locator: "#cart-total"
+                      - assertion: "containsText"
+                      - expected: "2 item(s)"
+                - callKeyword:
+                    nodeName: "Open the cart"
+                    keyword: "Playwright_Page"
+                    inputs:
+                      - action: "navigate"
+                      - value: "index.php?route=checkout/cart"
+                      - Action_Name: "Open cart"
+                - callKeyword:
+                    nodeName: "Cart holds the MacBook Air"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - locator: "#content form table tbody"
+                      - assertion: "containsText"
+                      - expected: "MacBook Air"
+                - callKeyword:
+                    nodeName: "Quantity is 2"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - locator: '#content form input[name^="quantity"]'
+                      - assertion: "hasValue"
+                      - expected: "2"
+                - callKeyword:
+                    nodeName: "Close the shop"
+                    keyword: "Playwright_Stop"
