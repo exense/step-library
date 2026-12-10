@@ -2,11 +2,12 @@
 	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
-	<artifactId>step-library-playwright</artifactId>
+	<artifactId>step-library-kw-playwright</artifactId>
 	<name>${project.groupId}:${project.artifactId}</name>
 	<description>
-		Atomic Step keywords driving a web application through Playwright, one browser action per keyword, the target
-		being resolved through the managed application registry.
+		Step keywords driving a web application through Playwright, the target being resolved through the managed
+		application registry. Each keyword covers a family of operations (element actions, reads, assertions, page
+		actions) selected by an enum input.
 	</description>
 
 	<parent>
@@ -15,6 +16,12 @@
 		<version>0.0.0-MASTER-SNAPSHOT</version>
 		<relativePath>../../../step-library-parent</relativePath>
 	</parent>
+
+	<properties>
+		<playwright.version>1.63.0</playwright.version>
+		<!-- The version Playwright itself is built with -->
+		<gson.version>2.14.0</gson.version>
+	</properties>
 
 	<dependencies>
 		<dependency>
@@ -25,7 +32,13 @@
 		<dependency>
 			<groupId>com.microsoft.playwright</groupId>
 			<artifactId>playwright</artifactId>
-			<version>1.63.0</version>
+			<version>${playwright.version}</version>
+		</dependency>
+		<!-- Maps the "options" input onto Playwright's option classes -->
+		<dependency>
+			<groupId>com.google.code.gson</groupId>
+			<artifactId>gson</artifactId>
+			<version>${gson.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>ch.exense.step</groupId>

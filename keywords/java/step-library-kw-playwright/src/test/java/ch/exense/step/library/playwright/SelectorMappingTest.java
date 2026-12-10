@@ -48,7 +48,9 @@ public class SelectorMappingTest {
         mapping.put("role=checkbox[name=\"I accept the terms\"]", page.getByLabel("I accept the terms"));
         mapping.put("role=combobox[name=\"Country\"]", page.getByLabel("Country"));
         mapping.put("data-testid=email", page.getByTestId("email"));
-        mapping.put("[placeholder=\"Your name\"]", page.getByPlaceholder("Your name"));
+        // getByPlaceholder matches a substring ignoring case, as [attr*="..." i] does; [attr="..."] would be exact
+        mapping.put("[placeholder*=\"your NAME\" i]", page.getByPlaceholder("your NAME"));
+        mapping.put("[placeholder*=\"Your\" i]", page.getByPlaceholder("Your"));
         mapping.put("text=Full name", page.getByText("Full name"));
 
         for (Map.Entry<String, Locator> entry : mapping.entrySet()) {

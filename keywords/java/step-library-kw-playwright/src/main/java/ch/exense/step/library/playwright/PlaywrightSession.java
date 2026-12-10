@@ -17,14 +17,25 @@ public class PlaywrightSession implements Closeable {
     private final Playwright playwright;
     private final Browser browser;
     private final Page page;
-    private final URI sutUrl;
+    private final URI base;
     private boolean closed;
 
     PlaywrightSession(Playwright playwright, Browser browser, Page page, URI sutUrl) {
         this.playwright = playwright;
         this.browser = browser;
         this.page = page;
-        this.sutUrl = sutUrl;
+        this.base = base(sutUrl);
+    }
+
+    /** The address of the application as a directory, so that relative paths keep its context path. */
+    private static URI base(URI sutUrl) {
+        String path = sutUrl.getRawPath();
+        if (path == null || path.isEmpty()) {
+            path = "/";
+        } else if (!path.endsWith("/")) {
+            path += "/";
+        }
+        return URI.create(sutUrl.getScheme() + "://" + sutUrl.getRawAuthority() + path);
     }
 
     public Page getPage() {
@@ -32,15 +43,25 @@ public class PlaywrightSession implements Closeable {
     }
 
     /**
-     * Resolves a path against the address of the target, refusing any address on another origin: a plan names pages
-     * of its target, never an address.
+     * Resolves a path against the address of the target, refusing any address: a plan names pages of its target,
+     * never an address. A leading '/' is relative to the application too, not to the root of the server, so that
+     * {@code /account/register} on {@code https://host/app/} gives {@code https://host/app/account/register}.
      */
     URI resolve(String path) {
-        URI relative = URI.create(path);
+        URI relative;
+        try {
+            relative = URI.create(path.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Not a valid path: '" + path + "'.", e);
+        }
         if (relative.isAbsolute() || relative.getRawAuthority() != null) {
             throw new IllegalArgumentException("Give a path relative to the application, not an address: '" + path + "'.");
         }
-        return sutUrl.resolve(relative);
+        String raw = relative.toString();
+        while (raw.startsWith("/")) {
+            raw = raw.substring(1);
+        }
+        return base.resolve(raw);
     }
 
     public synchronized boolean isClosed() {
