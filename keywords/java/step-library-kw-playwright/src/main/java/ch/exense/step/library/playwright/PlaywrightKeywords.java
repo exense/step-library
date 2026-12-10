@@ -8,19 +8,26 @@ import ch.exense.step.registry.LaunchSpec;
 import ch.exense.step.registry.PersistentEnvironment;
 import ch.exense.step.registry.RegistryException;
 import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.TimeoutError;
+import com.microsoft.playwright.Tracing;
 import step.core.reports.Measure;
 import step.grid.io.AttachmentHelper;
 import step.handlers.javahandler.Input;
 import step.handlers.javahandler.Keyword;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -28,7 +35,9 @@ import java.util.function.Supplier;
  * Keywords driving a web application through Playwright. {@code Playwright_Start} opens the target of the application
  * registry in a browser and keeps it in the Step session, where the other keywords find it: a plan calls them within a
  * Session. The browser is closed by {@code Playwright_Stop}, or else when the session ends. A plan never holds an
- * address: the registry gives it.
+ * address: the registry gives it, with the browser and whether it is headless. {@code Playwright_Start} takes any
+ * other Playwright launch and context option, such as {@code slowMo} or {@code viewportSize}, and can record a trace
+ * and a video, which {@code Playwright_Stop} attaches.
  * <p>
  * Each other keyword covers a family of operations, selected by an enum input: {@code Playwright_Action} acts on an
  * element, {@code Playwright_Get} reads it, {@code Playwright_Expect} asserts on it or on the page (retrying), and
@@ -47,6 +56,8 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
     static final String TOOL = "playwright";
     static final String NO_BROWSER = "No browser in this session: call Playwright_Start first, within a Session.";
     static final String ACTION_NAME = "Action_Name";
+    static final String TRACE_ATTACHMENT = "trace.zip";
+    static final String VIDEO_ATTACHMENT = "video.webm";
 
     /** The environment the registry is read from; replaced in the tests. */
     static Function<String, String> registryEnvironment = new PersistentEnvironment();
@@ -55,13 +66,26 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
 
     @Keyword(name = "Playwright_Start", description = "Opens the web application given by the applicationId and "
         + "environmentId of the application registry in a browser, and keeps it in the session for the other "
-        + "Playwright keywords.")
+        + "Playwright keywords. Optionally takes Playwright launch and context options, and records a trace that "
+        + "Playwright_Stop attaches.")
     public void start(@Input(name = "applicationId", required = true) String applicationId,
-                      @Input(name = "environmentId", required = true) String environmentId) {
+                      @Input(name = "environmentId", required = true) String environmentId,
+                      @Input(name = "launchOptions") Map<String, Object> launchOptions,
+                      @Input(name = "contextOptions") Map<String, Object> contextOptions,
+                      @Input(name = "trace") String trace) {
         PlaywrightSession existing = session.get(PlaywrightSession.class);
         if (existing != null && !existing.isClosed()) {
             throw new IllegalStateException("A browser is already open in this session. Call Playwright_Stop first.");
         }
+        // The inputs are checked before anything is resolved or launched
+        TraceMode traceMode = TraceMode.parse(trace);
+        BrowserType.LaunchOptions launch = Options.map(launchOptions, BrowserType.LaunchOptions.class,
+            "Playwright_Start", "launchOptions");
+        refuse(contextOptions, "baseURL", "the registry gives the address of the application");
+        refuse(contextOptions, "httpCredentials", "credentials do not belong in a plan");
+        Browser.NewContextOptions context = Options.map(contextOptions, Browser.NewContextOptions.class,
+            "Playwright_Start", "contextOptions");
+
         LaunchSpec spec = ApplicationRegistry.fromEnvironment(registryEnvironment)
             .resolveLaunch(applicationId, environmentId, ExecutionContext.fromEnvironment(registryEnvironment));
         String target = spec.application().id() + "/" + spec.environment().id();
@@ -71,8 +95,12 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         }
         URI sutUrl = URI.create(spec.sutUrl().orElseThrow(
             () -> new RegistryException("Registry target '" + target + "' declares no sutUrl.")));
+        if (launch.headless == null) {
+            launch.setHeadless(Boolean.parseBoolean(setting(spec, "headless", "true")));
+        }
 
-        PlaywrightSession opened = open(spec, sutUrl);
+        PlaywrightSession opened = open(setting(spec, "browser", "chromium"), launch, context, traceMode, target,
+            sutUrl);
         // Stored only once the application is open: a failed start leaves no browser behind in the session
         perform(null, Map.of(), () -> {
             try {
@@ -88,26 +116,65 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         output.add("registryRevision", spec.registryRevision());
     }
 
-    private static PlaywrightSession open(LaunchSpec spec, URI sutUrl) {
+    private static void refuse(Map<String, Object> options, String option, String reason) {
+        if (options != null && options.containsKey(option)) {
+            throw new IllegalArgumentException("The context option '" + option + "' cannot be given to "
+                + "Playwright_Start: " + reason + ".");
+        }
+    }
+
+    private static PlaywrightSession open(String browserName, BrowserType.LaunchOptions launch,
+                                          Browser.NewContextOptions contextOptions, TraceMode trace, String target,
+                                          URI sutUrl) {
         Playwright playwright = Playwright.create();
         try {
-            Browser browser = browserType(playwright, setting(spec, "browser", "chromium"))
-                .launch(new BrowserType.LaunchOptions()
-                    .setHeadless(Boolean.parseBoolean(setting(spec, "headless", "true"))));
-            Page page = browser.newContext().newPage();
-            return new PlaywrightSession(playwright, browser, page, sutUrl);
+            Browser browser = browserType(playwright, browserName).launch(launch);
+            BrowserContext context = browser.newContext(contextOptions);
+            if (trace != TraceMode.OFF) {
+                context.tracing().start(new Tracing.StartOptions()
+                    .setName(target.replace('/', '-'))
+                    .setTitle(target)
+                    .setScreenshots(true)
+                    .setSnapshots(true));
+            }
+            return new PlaywrightSession(playwright, browser, context, context.newPage(), sutUrl, trace,
+                contextOptions.recordVideoDir != null);
         } catch (RuntimeException e) {
             playwright.close();
             throw e;
         }
     }
 
-    @Keyword(name = "Playwright_Stop", description = "Closes the browser opened by Playwright_Start. Does nothing if "
-        + "none is open.")
+    @Keyword(name = "Playwright_Stop", description = "Closes the browser opened by Playwright_Start, attaching the "
+        + "trace as trace.zip and the video as video.webm if Playwright_Start records them. Does nothing if no browser "
+        + "is open.")
     public void stop() {
         PlaywrightSession playwrightSession = session.get(PlaywrightSession.class);
-        if (playwrightSession != null) {
+        if (playwrightSession == null || playwrightSession.isClosed()) {
+            return;
+        }
+        try {
+            attach(playwrightSession.stopTrace(), TRACE_ATTACHMENT);
+            attach(playwrightSession.closeVideo(), VIDEO_ATTACHMENT);
+        } finally {
             playwrightSession.close();
+        }
+    }
+
+    /** Attaches a file recorded by the session, then deletes it from the agent. */
+    private void attach(Optional<Path> file, String name) {
+        if (file.isEmpty()) {
+            return;
+        }
+        try {
+            try {
+                output.addAttachment(AttachmentHelper.generateAttachmentFromByteArray(Files.readAllBytes(file.get()),
+                    name));
+            } finally {
+                Files.deleteIfExists(file.get());
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not attach " + name, e);
         }
     }
 
@@ -218,11 +285,15 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         }
     }
 
-    /** Attaches a screenshot of the page to a failed keyword, then lets Step report the error. */
+    /**
+     * Attaches a screenshot of the page to a failed keyword, and records the failure for a {@code retainOnFailure}
+     * trace, then lets Step report the error.
+     */
     @Override
     public boolean onError(Exception e) {
         PlaywrightSession playwrightSession = session != null ? session.get(PlaywrightSession.class) : null;
         if (playwrightSession != null && !playwrightSession.isClosed()) {
+            playwrightSession.markFailed();
             try {
                 output.addAttachment(AttachmentHelper.generateAttachmentFromByteArray(
                     playwrightSession.getPage().screenshot(), "screenshot.png"));

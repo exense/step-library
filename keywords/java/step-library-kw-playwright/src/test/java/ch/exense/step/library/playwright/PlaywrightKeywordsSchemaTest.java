@@ -117,14 +117,20 @@ public class PlaywrightKeywordsSchemaTest {
                 }
             });
         }
-        Assert.assertEquals("every enum input maps to its operations", ENUMS.keySet(), declaredEnums);
+        Set<String> expectedEnums = new HashSet<>(ENUMS.keySet());
+        expectedEnums.add(TRACE);
+        Assert.assertEquals("every enum input maps to its operations", expectedEnums, declaredEnums);
 
         ENUMS.forEach((input, operations) -> {
             String[] keywordAndInput = input.split("\\.");
             Map<String, Object> property = properties(declared.get(keywordAndInput[0])).get(keywordAndInput[1]);
             Assert.assertEquals(input, Operation.ids(operations), property.get("enum"));
         });
+        // Quoted in the YAML: an unquoted on or off would be read as a boolean
+        Assert.assertEquals(TRACE, TraceMode.ids(), properties(declared.get("Playwright_Start")).get("trace").get("enum"));
     }
+
+    private static final String TRACE = "Playwright_Start.trace";
 
     @Test
     public void operationsUseOnlyDeclaredInputs() throws Exception {

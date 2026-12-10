@@ -106,7 +106,10 @@ public class PlaywrightKeywordsTest {
 
     // ---- helpers ------------------------------------------------------------------------------------------------
 
-    /** The input of a keyword, from names and values; a Map value is an object, a Boolean a boolean. */
+    /**
+     * The input of a keyword, from names and values; a Map value is an object, a List an array, a Boolean a boolean,
+     * null a null.
+     */
     private static String in(Object... namesAndValues) {
         JsonObjectBuilder input = Json.createObjectBuilder();
         for (int i = 0; i < namesAndValues.length; i += 2) {
@@ -117,7 +120,13 @@ public class PlaywrightKeywordsTest {
 
     @SuppressWarnings("unchecked")
     private static void add(JsonObjectBuilder builder, String name, Object value) {
-        if (value instanceof Map) {
+        if (value == null) {
+            builder.addNull(name);
+        } else if (value instanceof List) {
+            javax.json.JsonArrayBuilder array = Json.createArrayBuilder();
+            ((List<Object>) value).forEach(item -> array.add(item.toString()));
+            builder.add(name, array);
+        } else if (value instanceof Map) {
             JsonObjectBuilder object = Json.createObjectBuilder();
             ((Map<String, Object>) value).forEach((key, nested) -> add(object, key, nested));
             builder.add(name, object);
@@ -391,5 +400,84 @@ public class PlaywrightKeywordsTest {
         Assert.assertTrue(error, error.contains("automated with 'oryon', not playwright"));
         Assert.assertTrue(error("Playwright_Start", in("applicationId", "shop", "environmentId", "prod"))
             .contains("does not support target environment 'prod'"));
+    }
+
+    @Test
+    public void startTakesLaunchAndContextOptions() throws Exception {
+        Map<String, Object> viewport = Map.of("viewportSize", Map.of("width", 800, "height", 600), "locale", "de-CH");
+        ok("Playwright_Start", in("applicationId", "shop", "environmentId", "test",
+            "launchOptions", Map.of("slowMo", 10, "args", List.of("--disable-gpu")), "contextOptions", viewport));
+        ok("Playwright_Expect", in("locator", "#environment", "assertion", "hasText", "expected", "800x600 de-CH"));
+        ok("Playwright_Stop", "{}");
+
+        // null unsets an Optional option: the page then takes the size of the window
+        Map<String, Object> noViewport = new java.util.HashMap<>();
+        noViewport.put("viewportSize", null);
+        ok("Playwright_Start", in("applicationId", "shop", "environmentId", "test", "contextOptions", noViewport));
+        ok("Playwright_Stop", "{}");
+    }
+
+    @Test
+    public void startRefusesWrongOptionsBeforeLaunching() throws Exception {
+        String unknown = error("Playwright_Start", in("applicationId", "shop", "environmentId", "test",
+            "launchOptions", Map.of("slowmo", 10)));
+        Assert.assertTrue(unknown, unknown.startsWith("Unknown option 'slowmo' for Playwright_Start. Allowed: "));
+        Assert.assertTrue(unknown, unknown.contains("slowMo"));
+        String nested = error("Playwright_Start", in("applicationId", "shop", "environmentId", "test",
+            "contextOptions", Map.of("viewportSize", Map.of("width", 800, "depth", 2))));
+        Assert.assertTrue(nested, nested.startsWith("Unknown option 'viewportSize.depth'"));
+        Assert.assertTrue(error("Playwright_Start", in("applicationId", "shop", "environmentId", "test",
+            "contextOptions", Map.of("baseURL", "http://elsewhere/"))).contains("the registry gives the address"));
+        Assert.assertTrue(error("Playwright_Start", in("applicationId", "shop", "environmentId", "test",
+            "trace", "always")).contains("Use one of: off, on, retainOnFailure."));
+        // Nothing was opened: the session can start
+        start();
+    }
+
+    @Test
+    public void stopAttachesTheTrace() throws Exception {
+        ok("Playwright_Start", in("applicationId", "shop", "environmentId", "test", "trace", "on"));
+        act("#name", "fill", "value", "Ada");
+        Attachment trace = traceOf(ok("Playwright_Stop", "{}"));
+        Assert.assertNotNull("a trace is attached", trace);
+        Assert.assertTrue("the trace is a zip", trace.getHexContent().length() > 1000);
+    }
+
+    @Test
+    public void aTraceRetainedOnFailureIsAttachedOnlyAfterAFailure() throws Exception {
+        ok("Playwright_Start", in("applicationId", "shop", "environmentId", "test", "trace", "retainOnFailure"));
+        act("#name", "fill", "value", "Ada");
+        Assert.assertNull("nothing failed: no trace", traceOf(ok("Playwright_Stop", "{}")));
+
+        ok("Playwright_Start", in("applicationId", "shop", "environmentId", "test", "trace", "retainOnFailure"));
+        Assert.assertNotNull(run("Playwright_Expect", in("locator", "#result", "assertion", "visible",
+            "options", Map.of("timeout", 200))).getError());
+        Assert.assertNotNull("a keyword failed: the trace is kept", traceOf(ok("Playwright_Stop", "{}")));
+    }
+
+    @Test
+    public void stopAttachesTheVideo() throws Exception {
+        Path videos = Files.createTempDirectory("videos");
+        try {
+            ok("Playwright_Start", in("applicationId", "shop", "environmentId", "test",
+                "contextOptions", Map.of("recordVideoDir", videos.toString())));
+            act("#name", "fill", "value", "Ada");
+            Attachment video = attachment(ok("Playwright_Stop", "{}"), PlaywrightKeywords.VIDEO_ATTACHMENT);
+            Assert.assertNotNull("a video is attached", video);
+            try (java.util.stream.Stream<Path> left = Files.list(videos)) {
+                Assert.assertEquals("the attached video is deleted from the agent", 0, left.count());
+            }
+        } finally {
+            Files.deleteIfExists(videos);
+        }
+    }
+
+    private static Attachment traceOf(Output<JsonObject> stopped) {
+        return attachment(stopped, PlaywrightKeywords.TRACE_ATTACHMENT);
+    }
+
+    private static Attachment attachment(Output<JsonObject> output, String name) {
+        return output.getAttachments() == null ? null : output.getAttachments().stream()
+            .filter(a -> name.equals(a.getName())).findFirst().orElse(null);
     }
 }

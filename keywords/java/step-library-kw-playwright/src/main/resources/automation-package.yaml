@@ -9,7 +9,7 @@ name: "Playwright keywords"
 keywords:
   - GeneralScript:
       name: Playwright_Start
-      description: "Opens the web application given by the applicationId and environmentId of the application registry in a browser, and keeps it in the session for the other Playwright keywords."
+      description: "Opens the web application given by the applicationId and environmentId of the application registry in a browser, and keeps it in the session for the other Playwright keywords. Optionally takes Playwright launch and context options, and records a trace that Playwright_Stop attaches."
       scriptLanguage: java
       scriptFile: step-library-kw-playwright.jar
       schema:
@@ -21,10 +21,20 @@ keywords:
           environmentId:
             type: string
             description: "The id of the target environment of the application in the application registry."
+          launchOptions:
+            type: object
+            description: 'Options of the Playwright browser launch, e.g. {"slowMo": 500} to slow each operation down by 500 ms, {"headless": false} to show the browser, or {"args": ["--window-size=1920,1080"]}. The browser itself is chosen by the registry. An unknown option fails with the allowed ones.'
+          contextOptions:
+            type: object
+            description: 'Options of the Playwright browser context, e.g. {"viewportSize": {"width": 1920, "height": 1080}} for the size of the page, {"locale": "de-CH", "timezoneId": "Europe/Zurich"}, or {"recordVideoDir": "videos"} to record a video, which Playwright_Stop attaches as video.webm. baseURL and httpCredentials are refused. An unknown option fails with the allowed ones.'
+          trace:
+            type: string
+            enum: ["off", "on", "retainOnFailure"]
+            description: "Records a Playwright trace of the session, which Playwright_Stop attaches as trace.zip: off (the default), on (always attached) or retainOnFailure (attached only if a Playwright keyword failed). Open it with npx playwright show-trace trace.zip or on trace.playwright.dev."
         required: [applicationId, environmentId]
   - GeneralScript:
       name: Playwright_Stop
-      description: "Closes the browser opened by Playwright_Start. Does nothing if none is open."
+      description: "Closes the browser opened by Playwright_Start, attaching the trace as trace.zip and the video as video.webm if Playwright_Start records them. Does nothing if no browser is open."
       scriptLanguage: java
       scriptFile: step-library-kw-playwright.jar
       schema:

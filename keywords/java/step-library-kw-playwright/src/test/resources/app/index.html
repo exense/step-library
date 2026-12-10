@@ -39,6 +39,9 @@
     }, 300);
   });
 
+  // The size of the page and the language of the browser, set by the context options of Playwright_Start.
+  document.body.insertAdjacentHTML('beforeend', '<p id="environment">' + innerWidth + 'x' + innerHeight + ' ' + navigator.language + '</p>');
+
   // Each event observed by the tests is listed under #events.
   const log = text => {
     const item = document.createElement('li');
