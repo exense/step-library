@@ -28,7 +28,7 @@ enum ElementAction implements Operation {
         c.options(Locator.ScrollIntoViewIfNeededOptions.class))),
     UPLOAD("upload", c -> c.locator().setInputFiles(Paths.get(c.input("value")),
         c.options(Locator.SetInputFilesOptions.class)), "value"),
-    DRAG_TO("dragTo", c -> c.locator().dragTo(c.page().locator(c.input("target")),
+    DRAG_TO("dragTo", c -> c.locator().dragTo(c.locator(c.input("target")),
         c.options(Locator.DragToOptions.class)), "target");
 
     /** The optional inputs of {@code Playwright_Action}, checked against those each action uses. */

@@ -528,6 +528,105 @@ public class PlaywrightKeywordsTest {
         return attachment(output, PlaywrightKeywords.SCREENSHOT_ATTACHMENT);
     }
 
+    // ---- frames ---------------------------------------------------------------------------------------------------
+
+    @Test
+    public void theFrameInputReachesAnElementInAnIframe() throws Exception {
+        start();
+        act("#code", "fill", "frame", "#checkout", "value", "A-42");
+        Assert.assertEquals("A-42", get("#code", "value", "frame", "iframe[name=\"checkout\"]").getString("value"));
+        ok("Playwright_Expect", in("locator", "#code", "frame", "#checkout", "assertion", "hasValue", "expected",
+            "A-42"));
+        Assert.assertTrue("not found outside the iframe", error("Playwright_Get", in("locator", "#code",
+            "property", "value", "options", Map.of("timeout", 300))).contains("Timeout"));
+    }
+
+    @Test
+    public void nestedIframesAreAListOuterFirst() throws Exception {
+        start();
+        Assert.assertEquals("1234", get("#pin", "value", "frame", "[\"#checkout\", \"#inner\"]")
+            .getString("value"));
+    }
+
+    @Test
+    public void theFrameInputNeedsALocator() throws Exception {
+        start();
+        Assert.assertTrue(error("Playwright_Expect", in("assertion", "hasTitle", "expected", "Register", "frame",
+            "#checkout")).contains("'frame' is used with a locator"));
+    }
+
+    // ---- tabs -----------------------------------------------------------------------------------------------------
+
+    @Test
+    public void switchTabFollowsATabOpenedByTheApplication() throws Exception {
+        start();
+        act("#help-link", "click");
+        page("switchTab", "last");
+        ok("Playwright_Expect", in("assertion", "hasTitle", "expected", "Help center"));
+        Assert.assertEquals("How can we help?", get("#help", "text").getString("value"));
+
+        page("switchTab", "first");
+        ok("Playwright_Expect", in("assertion", "hasTitle", "expected", "Register"));
+        page("switchTab", "Help");
+        ok("Playwright_Expect", in("assertion", "hasTitle", "expected", "Help center"));
+        page("switchTab", "1");
+        ok("Playwright_Expect", in("assertion", "hasTitle", "expected", "Register"));
+        page("switchTab", "**/help.html");
+        page("closeTab", null);
+        ok("Playwright_Expect", in("assertion", "hasTitle", "expected", "Register"));
+        Assert.assertTrue(error("Playwright_Page", in("action", "closeTab")).contains("last tab"));
+    }
+
+    @Test
+    public void aTabClosedByTheApplicationGoesBackToThePreviousOne() throws Exception {
+        start();
+        act("#help-link", "click");
+        page("switchTab", "last");
+        act("#closeMe", "click");
+        ok("Playwright_Expect", in("assertion", "hasTitle", "expected", "Register"));
+    }
+
+    @Test
+    public void aTabThatDoesNotOpenIsABusinessError() throws Exception {
+        start();
+        Output<JsonObject> output = run("Playwright_Page", in("action", "switchTab", "value", "last", "options",
+            Map.of("timeout", 300)));
+        Assert.assertEquals(ErrorType.BUSINESS, output.getError().getType());
+        Assert.assertTrue(output.getError().getMsg(), output.getError().getMsg().contains("1: 'Register'"));
+    }
+
+    // ---- console and timeout --------------------------------------------------------------------------------------
+
+    @Test
+    public void aFailureAttachesTheConsoleAndNamesThePage() throws Exception {
+        start();
+        act("#broken", "click");
+        Output<JsonObject> failed = run("Playwright_Expect", in("locator", "#result", "assertion", "visible",
+            "options", Map.of("timeout", 300)));
+        Assert.assertTrue(failed.getError().getMsg(), failed.getError().getMsg().contains("On the page 'Register' ("));
+        Attachment console = attachment(failed, PlaywrightKeywords.CONSOLE_ATTACHMENT);
+        Assert.assertNotNull("console.log attached", console);
+        Assert.assertEquals(PlaywrightKeywords.CONSOLE_MIME_TYPE, console.getMimeType());
+        String log = new String(step.grid.io.AttachmentHelper.hexStringToByteArray(console.getHexContent()),
+            StandardCharsets.UTF_8);
+        Assert.assertTrue(log, log.contains("[tab 1] error: Something broke"));
+        Assert.assertTrue(log, log.contains("[tab 1] pageerror: ") && log.contains("Boom"));
+    }
+
+    @Test
+    public void theTimeoutOfStartIsTheDefaultOfTheActions() throws Exception {
+        ok("Playwright_Start", in("applicationId", "shop", "environmentId", "test", "timeout", 500));
+        long started = System.nanoTime();
+        Output<JsonObject> failed = run("Playwright_Action", in("locator", "#missing", "action", "click"));
+        Assert.assertEquals(ErrorType.BUSINESS, failed.getError().getType());
+        Assert.assertTrue("waited 500 ms, not 30 s", System.nanoTime() - started < 5_000_000_000L);
+        Assert.assertTrue(failed.getError().getMsg(), failed.getError().getMsg().contains("500ms"));
+    }
+
+    private void page(String action, String value) throws Exception {
+        ok("Playwright_Page", value == null ? in("action", action) : in("action", action, "value", value));
+    }
+
     /** The events of a trace: the text of the .trace entries of its zip. */
     private static String traceEvents(Attachment trace) throws Exception {
         StringBuilder events = new StringBuilder();

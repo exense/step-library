@@ -22,7 +22,10 @@
   <div id="source" draggable="true">Drag me</div>
   <div id="target" style="width: 100px; height: 40px">Drop here</div>
   <a id="profile" href="account/profile.html">Profile</a>
+  <a id="help-link" href="help.html" target="_blank">Help</a>
+  <button id="broken" type="button">Broken</button>
 </div>
+<iframe id="checkout" name="checkout" src="frame.html" style="height: 120px"></iframe>
 <ul id="events"></ul>
 <div style="height: 3000px"></div>
 <p id="far">Far below</p>
@@ -57,6 +60,12 @@
   on('file', 'change', e => 'file ' + e.target.files[0].name);
   document.getElementById('target').addEventListener('dragover', e => e.preventDefault());
   on('target', 'drop', () => 'dropped');
+
+  // A failure of the page: a console error, then an uncaught exception.
+  document.getElementById('broken').addEventListener('click', () => {
+    console.error('Something broke');
+    setTimeout(() => { throw new Error('Boom'); }, 0);
+  });
 </script>
 </body>
 </html>

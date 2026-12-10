@@ -18,7 +18,12 @@ enum PageAction implements Operation {
     RELOAD("reload", c -> c.page().reload(c.options(Page.ReloadOptions.class))),
     WAIT_FOR_URL("waitForURL", c -> c.page().waitForURL(url(c), c.options(Page.WaitForURLOptions.class)), "value"),
     WAIT_FOR_LOAD_STATE("waitForLoadState", c -> c.page().waitForLoadState(loadState(c),
-        c.options(Page.WaitForLoadStateOptions.class)), "value?");
+        c.options(Page.WaitForLoadStateOptions.class)), "value?"),
+    SWITCH_TAB("switchTab", c -> c.session().switchTo(Tabs.find(c)), "value"),
+    CLOSE_TAB("closeTab", c -> {
+        c.noOptions();
+        c.session().closeTab();
+    });
 
     /** The optional inputs of {@code Playwright_Page}, checked against those each action uses. */
     static final String[] OPTIONAL_INPUTS = {"value"};

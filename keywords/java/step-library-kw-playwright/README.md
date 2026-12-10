@@ -11,7 +11,7 @@ The library has six keywords:
 | [`Playwright_Action`](#playwright_action) | Acts on an element: click, fill, select, upload… |
 | [`Playwright_Get`](#playwright_get) | Reads a property of an element: text, value, attribute… |
 | [`Playwright_Expect`](#playwright_expect) | Asserts on an element or on the page, retrying until it holds |
-| [`Playwright_Page`](#playwright_page) | Acts on the page: navigate, back, reload, wait… |
+| [`Playwright_Page`](#playwright_page) | Acts on the page: navigate, back, reload, wait, switch tabs… |
 
 The four last keywords each cover a family of operations, selected by an enum input (`action`, `property` or `assertion`). The Step plan editor shows that input as a drop-down list.
 
@@ -27,6 +27,8 @@ A plan never holds the address of the application. `Playwright_Start` takes an a
 - [Playwright_Get](#playwright_get)
 - [Playwright_Expect](#playwright_expect)
 - [Playwright_Page](#playwright_page)
+- [Frames](#frames)
+- [Tabs](#tabs)
 - [Selectors](#selectors)
 - [The options input](#the-options-input)
 - [Measures: Action_Name](#measures-action_name)
@@ -154,6 +156,7 @@ Opens the target of the registry in a browser and keeps it in the Step session.
 | `launchOptions` | object | no | [Launch options](#launch-options): slowMo, headless, browser arguments… |
 | `contextOptions` | object | no | [Context options](#context-options): page size, locale, time zone, video… |
 | `trace` | enum | no | [Trace](#trace) recording: `off` (default), `on` or `retainOnFailure` |
+| `timeout` | number | no | How long actions, reads and page actions wait by default, in milliseconds: 30000 if not given, `0` for no limit. The `timeout` option of a step overrides it. Assertions keep their default of 5000 |
 
 | Output | Description |
 |---|---|
@@ -290,7 +293,7 @@ A [Playwright trace](https://playwright.dev/java/docs/trace-viewer) records each
 - contextOptions: {recordVideoDir: "videos", recordVideoSize: {width: 1280, height: 720}}
 ```
 
-The session is recorded into that directory on the agent. `Playwright_Stop` attaches the video as `video.webm` (`video/webm`, which Step plays in its viewer) and deletes it from the agent. Without `Playwright_Stop`, the video stays in that directory on the agent, unattached.
+The session is recorded into that directory on the agent, one video per tab: `Playwright_Stop` attaches that of the first tab. `Playwright_Stop` attaches the video as `video.webm` (`video/webm`, which Step plays in its viewer) and deletes it from the agent. Without `Playwright_Stop`, the video stays in that directory on the agent, unattached.
 
 ### Examples
 
@@ -345,6 +348,7 @@ Acts on the element given by `locator`. Each action first waits until the elemen
 |---|---|---|---|
 | `locator` | string | yes | The [selector](#selectors) of the element. It must match a single element |
 | `action` | enum | yes | The action, below |
+| `frame` | string | no | The selector of the [iframe](#frames) holding the element |
 | `value` | string | per action | The text, key, option or file of the action |
 | `target` | string | for `dragTo` | The selector of the element to drop onto |
 | `options` | object | no | The [options](#the-options-input) of the Playwright method |
@@ -372,7 +376,7 @@ The options most used:
 
 | Option | Example | Description |
 |---|---|---|
-| `timeout` | `{timeout: 10000}` | Milliseconds to wait for the element. Default 30000 |
+| `timeout` | `{timeout: 10000}` | Milliseconds to wait for the element. Default 30000, or the `timeout` of `Playwright_Start` |
 | `button` | `{button: "right"}` | `left` (default), `right` or `middle` |
 | `clickCount` | `{clickCount: 3}` | Number of clicks, such as 3 to select a paragraph |
 | `modifiers` | `{modifiers: ["Control"]}` | Keys held down: `Alt`, `Control`, `ControlOrMeta`, `Meta`, `Shift` |
@@ -422,6 +426,7 @@ Reads a property of the element given by `locator` and returns it as the output 
 |---|---|---|---|
 | `locator` | string | yes | The selector of the element. Except for `count`, it must match a single element |
 | `property` | enum | yes | The property, below |
+| `frame` | string | no | The selector of the [iframe](#frames) holding the element |
 | `name` | string | for `attribute` | The name of the attribute |
 | `options` | object | no | The options of the Playwright method |
 | `Action_Name` | string | no | The name of a custom measure around the read |
@@ -461,6 +466,7 @@ Asserts on the element given by `locator`, or on the page. It retries until the 
 |---|---|---|---|
 | `assertion` | enum | yes | The assertion, below |
 | `locator` | string | for element assertions | The selector of the element |
+| `frame` | string | no | The selector of the [iframe](#frames) holding the element; element assertions only |
 | `expected` | string | per assertion | The expected text, value, count, path or title |
 | `not` | boolean | no | `true`: the assertion must not hold. Default `false` |
 | `options` | object | no | The options of the Playwright assertion |
@@ -529,6 +535,8 @@ Acts on the page.
 | `reload` | Reloads the page | | `Page.reload` | `timeout`, `waitUntil` |
 | `waitForURL` | Waits until the page is at a path | A path, or a glob pattern such as `**/account/*` | `Page.waitForURL` | `timeout`, `waitUntil` |
 | `waitForLoadState` | Waits until the page reaches a load state | Optional: `load` (default), `domcontentloaded` or `networkidle` | `Page.waitForLoadState` | `timeout` |
+| `switchTab` | Makes another [tab](#tabs) the one the keywords act on, waiting for it to open | `first`, `last`, a position from 1, or a part of the title, a glob pattern or a path of its address | `Page.bringToFront` | `timeout` (default: that of the session) |
+| `closeTab` | Closes the current tab and goes back to the one selected before it | | `Page.close` | |
 
 - **Paths are relative to the address of the application,** even with a leading `/`: on `https://host/shop/`, `/account` opens `https://host/shop/account`. An address such as `https://…` is refused: the registry gives the address.
 - **`waitUntil`** is when the navigation counts as done: `load` (default), `domcontentloaded`, `networkidle` or `commit`.
@@ -542,6 +550,64 @@ Acts on the page.
       - value: "index.php?route=checkout/cart"
       - options: {waitUntil: "networkidle"}
 ```
+
+## Frames
+
+An element inside an iframe is reached with the `frame` input of `Playwright_Action`, `Playwright_Get` and `Playwright_Expect` (element assertions): the selector of the iframe. The `locator` is then looked up inside it. Each step names its iframe, so there is nothing to enter or leave, and a step without `frame` acts on the page itself.
+
+```yaml
+- callKeyword:
+    nodeName: "Enter the card number"
+    keyword: "Playwright_Action"
+    inputs:
+      - locator: "#card-number"
+      - frame: "iframe[name=\"payment\"]"
+      - action: "fill"
+      - value: "4111 1111 1111 1111"
+```
+
+- **Nested iframes** are a JSON list of their selectors, outermost first: `frame: '["#checkout", "#card"]'`. A value that is not such a list, like `[name="payment"]`, is one selector.
+- **`dragTo`** looks up its `target` in the same iframe as the `locator`.
+- **Page assertions** (`hasURL`, `hasTitle`) and `Playwright_Page` concern the tab, not an iframe: `frame` is refused there.
+
+## Tabs
+
+A link with `target="_blank"` or a `window.open` opens a new tab, as a popup does. The keywords keep acting on the current tab until `Playwright_Page` switches to another one:
+
+```yaml
+- callKeyword:
+    nodeName: "Open the help"
+    keyword: "Playwright_Action"
+    inputs:
+      - locator: "role=link[name=\"Help\"]"
+      - action: "click"
+- callKeyword:
+    nodeName: "Go to the help tab"
+    keyword: "Playwright_Page"
+    inputs:
+      - action: "switchTab"
+      - value: "last"
+# … steps in the help tab …
+- callKeyword:
+    nodeName: "Close the help tab"
+    keyword: "Playwright_Page"
+    inputs:
+      - action: "closeTab"
+```
+
+| `switchTab` value | Selects |
+|---|---|
+| `first` | The first tab, the one `Playwright_Start` opened |
+| `last` | The tab opened last, other than the current one |
+| `2` | The tab at that position, counted from 1 in the order the tabs were opened |
+| `Help center` | The tab opened last, other than the current one, whose title contains the value |
+| `**/help/*` | The tab whose address matches the glob pattern; a pattern can match another site, such as a payment provider |
+| `help.html` | The tab at that path of the application |
+
+- **`switchTab` waits for the tab,** up to its `timeout` option or the default timeout of the session, since a tab opened by a click appears a moment later. A tab that never matches is a business error listing the open tabs.
+- **When the application closes the current tab** (`window.close()`), the keywords go back to the tab selected before it.
+- **`closeTab` refuses to close the last tab:** `Playwright_Stop` closes the browser.
+- **The trace covers every tab; the video is that of the first tab only.**
 
 ## Selectors
 
@@ -620,8 +686,10 @@ Or with the parameter off, for one step:
 - **Business error** (the step is `FAILED`): an element not found in time, or an assertion that does not hold. The application did not behave as expected.
 - **Technical error:** anything else, such as a wrong input, an unknown option, a selector matching several elements, a registry problem, or a call with no browser in the session.
 - **A failed keyword attaches `screenshot.png`,** a screenshot of the page at the moment of the failure. In [debug mode](#debug-screenshots), every operation keyword attaches one.
+- **A failed keyword attaches `console.log`** (`text/plain`) if the page logged anything: the last 200 console messages, uncaught page errors (`pageerror`) and failed requests (`requestfailed`) of every tab, each with its time and tab number, such as `10:42:07.311 [tab 1] error: Something broke`.
+- **The message of a business error names the page:** `On the page 'Checkout' (https://…/checkout)`.
 - **An input the operation does not use is refused,** as is a missing one it needs. The error names the inputs the operation takes.
-- **Actions wait for their element:** 30 seconds by default, or the `timeout` option. Assertions retry for 5 seconds by default.
+- **Actions wait for their element:** 30 seconds by default, the `timeout` of `Playwright_Start` if given, or the `timeout` option of the step. Assertions retry for 5 seconds by default.
 - **Check a result that appears later with `Playwright_Expect`,** which retries. `Playwright_Get` followed by an `assert` reads once, possibly before the page has updated.
 
 ## Browsers on the agent
@@ -637,6 +705,4 @@ Linux agents also need the system libraries of the browsers (`npx playwright ins
 
 ## Not supported yet
 
-- Browser dialogs (`alert`, `confirm`, `prompt`), several tabs or windows, and frames: there is no keyword for them yet.
-- Running JavaScript in the page, and network interception or mocking.
-- Reading a downloaded file.
+Browser dialogs (`alert`, `confirm`, `prompt`, which Playwright dismisses without an error), downloads, running JavaScript in the page, network mocking and the other features not covered yet are listed by priority in [FOLLOW-UP.md](FOLLOW-UP.md).

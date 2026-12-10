@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
 import java.util.Optional;
@@ -69,6 +70,8 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
     static final String TRACE_MIME_TYPE = CommonMimeTypes.APPLICATION_PLAYWRIGHT_TRACE;
     static final String VIDEO_MIME_TYPE = "video/webm";
     static final String SCREENSHOT_MIME_TYPE = "image/png";
+    static final String CONSOLE_ATTACHMENT = "console.log";
+    static final String CONSOLE_MIME_TYPE = "text/plain";
 
     /** The environment the registry is read from; replaced in the tests. */
     static Function<String, String> registryEnvironment = new PersistentEnvironment();
@@ -83,13 +86,18 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
                       @Input(name = "environmentId", required = true) String environmentId,
                       @Input(name = "launchOptions") Map<String, Object> launchOptions,
                       @Input(name = "contextOptions") Map<String, Object> contextOptions,
-                      @Input(name = "trace") String trace) {
+                      @Input(name = "trace") String trace,
+                      @Input(name = "timeout") Integer timeout) {
         PlaywrightSession existing = session.get(PlaywrightSession.class);
         if (existing != null && !existing.isClosed()) {
             throw new IllegalStateException("A browser is already open in this session. Call Playwright_Stop first.");
         }
         // The inputs are checked before anything is resolved or launched
         TraceMode traceMode = TraceMode.parse(trace);
+        if (timeout != null && timeout < 0) {
+            throw new IllegalArgumentException("The timeout of Playwright_Start is in milliseconds, 0 for none, not "
+                + timeout + ".");
+        }
         BrowserType.LaunchOptions launch = Options.map(launchOptions, BrowserType.LaunchOptions.class,
             "Playwright_Start", "launchOptions");
         refuse(contextOptions, "baseURL", "the registry gives the address of the application");
@@ -112,6 +120,9 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
 
         PlaywrightSession opened = open(setting(spec, "browser", "chromium"), launch, context, traceMode, target,
             sutUrl);
+        if (timeout != null) {
+            opened.defaultTimeout(timeout);
+        }
         // Stored only once the application is open: a failed start leaves no browser behind in the session, but
         // attaches what it recorded, since no Playwright_Stop will
         perform(null, Map.of(), () -> {
@@ -121,6 +132,7 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
                 try {
                     opened.markFailed();
                     attachScreenshot(opened);
+                    attachConsole(opened);
                     attach(opened.stopTrace(), TRACE_ATTACHMENT, TRACE_MIME_TYPE);
                 } catch (RuntimeException attachError) {
                     logger.warn("Could not attach the recordings of the failed start", attachError);
@@ -208,6 +220,7 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         + "dragTo. The action waits until the element can take it.")
     public void action(@Input(name = "locator", required = true) String locator,
                        @Input(name = "action", required = true) String action,
+                       @Input(name = "frame") String frame,
                        @Input(name = "value") String value,
                        @Input(name = "target") String target,
                        @Input(name = "options") Map<String, Object> options,
@@ -215,7 +228,7 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
                        @Input(name = DEBUG) Boolean debug) {
         this.debug = debug;
         ElementAction operation = Operation.parse(ElementAction.values(), action, "action");
-        Call call = new Call(requireSession(), "Playwright_Action", "action", operation, locator,
+        Call call = new Call(requireSession(), "Playwright_Action", "action", operation, locator, frame,
             inputs("value", value, "target", target), options, false);
         perform(actionName, data("action", operation.id(), locator), () -> {
             operation.run(call);
@@ -228,13 +241,14 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         + "checked. It reads once: to wait for a value, use Playwright_Expect.")
     public void get(@Input(name = "locator", required = true) String locator,
                     @Input(name = "property", required = true) String property,
+                    @Input(name = "frame") String frame,
                     @Input(name = "name") String name,
                     @Input(name = "options") Map<String, Object> options,
                     @Input(name = ACTION_NAME) String actionName,
                     @Input(name = DEBUG) Boolean debug) {
         this.debug = debug;
         ElementProperty operation = Operation.parse(ElementProperty.values(), property, "property");
-        Call call = new Call(requireSession(), "Playwright_Get", "property", operation, locator,
+        Call call = new Call(requireSession(), "Playwright_Get", "property", operation, locator, frame,
             inputs("name", name), options, false);
         Object read = perform(actionName, data("property", operation.id(), locator), () -> operation.read(call));
         if (read instanceof Boolean) {
@@ -252,6 +266,7 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         + "assertion must not hold.")
     public void expect(@Input(name = "locator") String locator,
                        @Input(name = "assertion", required = true) String assertion,
+                       @Input(name = "frame") String frame,
                        @Input(name = "expected") String expected,
                        @Input(name = "not", defaultValue = "false") Boolean not,
                        @Input(name = "options") Map<String, Object> options,
@@ -259,7 +274,7 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
                        @Input(name = DEBUG) Boolean debug) {
         this.debug = debug;
         Assertion operation = Operation.parse(Assertion.values(), assertion, "assertion");
-        Call call = new Call(requireSession(), "Playwright_Expect", "assertion", operation, locator,
+        Call call = new Call(requireSession(), "Playwright_Expect", "assertion", operation, locator, frame,
             inputs("locator", locator, "expected", expected), options, Boolean.TRUE.equals(not));
         perform(actionName, data("assertion", operation.id(), locator), () -> {
             operation.verify(call);
@@ -269,7 +284,8 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
 
     @Keyword(name = "Playwright_Page", description = "Acts on the page: navigate (to the path given as value, "
         + "relative to the address of the application), back, forward, reload, waitForURL (path or glob pattern as "
-        + "value) or waitForLoadState (load, domcontentloaded or networkidle as value).")
+        + "value), waitForLoadState (load, domcontentloaded or networkidle as value), switchTab (to the tab given as "
+        + "value, waiting for it) or closeTab.")
     public void page(@Input(name = "action", required = true) String action,
                      @Input(name = "value") String value,
                      @Input(name = "options") Map<String, Object> options,
@@ -277,7 +293,7 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
                      @Input(name = DEBUG) Boolean debug) {
         this.debug = debug;
         PageAction operation = Operation.parse(PageAction.values(), action, "action");
-        Call call = new Call(requireSession(), "Playwright_Page", "action", operation, null,
+        Call call = new Call(requireSession(), "Playwright_Page", "action", operation, null, null,
             inputs("value", value), options, false);
         perform(actionName, data("action", operation.id(), null), () -> {
             operation.run(call);
@@ -302,10 +318,10 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
             return operation.get();
         } catch (TimeoutError e) {
             status = Measure.Status.FAILED;
-            throw new BusinessException(e.getMessage(), e);
+            throw new BusinessException(e.getMessage() + onPage(), e);
         } catch (AssertionError e) {
             status = Measure.Status.FAILED;
-            throw new BusinessException(e.getMessage());
+            throw new BusinessException(e.getMessage() + onPage());
         } catch (RuntimeException e) {
             status = Measure.Status.TECHNICAL_ERROR;
             throw e;
@@ -326,6 +342,7 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         if (playwrightSession != null) {
             playwrightSession.markFailed();
             attachScreenshot(playwrightSession);
+            attachConsole(playwrightSession);
         }
         return super.onError(e);
     }
@@ -367,6 +384,15 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         return playwrightSession != null && !playwrightSession.isClosed() ? playwrightSession : null;
     }
 
+    /** Attaches the last console messages, page errors and failed requests of the session, if there are any. */
+    private void attachConsole(PlaywrightSession playwrightSession) {
+        String log = playwrightSession.consoleLog();
+        if (!log.isEmpty()) {
+            output.addAttachment(AttachmentHelper.generateAttachmentFromByteArray(
+                log.getBytes(StandardCharsets.UTF_8), CONSOLE_ATTACHMENT, CONSOLE_MIME_TYPE));
+        }
+    }
+
     private void attachScreenshot(PlaywrightSession playwrightSession) {
         try {
             output.addAttachment(AttachmentHelper.generateAttachmentFromByteArray(
@@ -378,6 +404,22 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
     }
 
     // ---- internals ----------------------------------------------------------------------------------------------
+
+    /** The page of the session, for an error message: its title and address. */
+    private String onPage() {
+        PlaywrightSession playwrightSession = openSession();
+        if (playwrightSession == null) {
+            return "";
+        }
+        Page page = playwrightSession.getPage();
+        String title;
+        try {
+            title = page.title();
+        } catch (RuntimeException e) {
+            title = "?";
+        }
+        return "\nOn the page '" + title + "' (" + page.url() + ")";
+    }
 
     private PlaywrightSession requireSession() {
         PlaywrightSession playwrightSession = session != null ? session.get(PlaywrightSession.class) : null;

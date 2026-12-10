@@ -25,6 +25,9 @@ keywords:
             type: string
             enum: ["off", "on", "retainOnFailure"]
             description: "Records a Playwright trace of the session, which Playwright_Stop attaches as trace.zip: off (the default), on (always attached) or retainOnFailure (attached only if a Playwright keyword failed). Open it with npx playwright show-trace trace.zip or on trace.playwright.dev."
+          timeout:
+            type: number
+            description: "How long actions, reads and page actions wait by default, in milliseconds: 30000 if not given, 0 for no limit. The timeout option of a step overrides it. Assertions keep their own default of 5000."
         required: [applicationId, environmentId]
   - GeneralScript:
       name: Playwright_Stop
@@ -50,6 +53,9 @@ keywords:
             type: string
             enum: [click, dblclick, hover, fill, type, press, check, uncheck, select, clear, focus, scrollIntoView, upload, dragTo]
             description: "The action to perform on the element."
+          frame:
+            type: string
+            description: 'The Playwright selector of the iframe holding the element, e.g. iframe[name="payment"]. For nested iframes, a JSON list of their selectors, outermost first: ["#outer", "#inner"]. The locator is then looked up inside that iframe.'
           value:
             type: string
             description: "Required by fill (the text replacing the content), type (the text typed key by key), press (a key such as Enter or Control+A), select (the value or label of the option) and upload (the path of the file on the agent). Not used by the other actions."
@@ -81,6 +87,9 @@ keywords:
             type: string
             enum: [text, value, attribute, count, visible, enabled, checked]
             description: "The property to read: the visible text, the value of a field, an attribute, the number of matching elements, or whether the element is visible, enabled or checked."
+          frame:
+            type: string
+            description: 'The Playwright selector of the iframe holding the element, e.g. iframe[name="payment"]. For nested iframes, a JSON list of their selectors, outermost first: ["#outer", "#inner"]. The locator is then looked up inside that iframe.'
           name:
             type: string
             description: "Required by attribute: the name of the attribute. Not used by the other properties."
@@ -109,6 +118,9 @@ keywords:
             type: string
             enum: [hasText, containsText, hasValue, hasCount, visible, hidden, enabled, checked, hasURL, hasTitle]
             description: "The assertion to verify, retrying until it holds."
+          frame:
+            type: string
+            description: 'The Playwright selector of the iframe holding the element, e.g. iframe[name="payment"]. For nested iframes, a JSON list of their selectors, outermost first: ["#outer", "#inner"]. The locator is then looked up inside that iframe. Element assertions only.'
           expected:
             type: string
             description: "Required by hasText, containsText, hasValue, hasCount (a number), hasURL (a path relative to the address of the application) and hasTitle. Not used by the other assertions."
@@ -127,7 +139,7 @@ keywords:
         required: [assertion]
   - GeneralScript:
       name: Playwright_Page
-      description: "Acts on the page: navigate (to the path given as value, relative to the address of the application), back, forward, reload, waitForURL (path or glob pattern as value) or waitForLoadState (load, domcontentloaded or networkidle as value)."
+      description: "Acts on the page: navigate (to the path given as value, relative to the address of the application), back, forward, reload, waitForURL (path or glob pattern as value), waitForLoadState (load, domcontentloaded or networkidle as value), switchTab (to the tab given as value, waiting for it) or closeTab."
       scriptLanguage: java
       scriptFile: step-library-kw-playwright.jar
       schema:
@@ -135,11 +147,11 @@ keywords:
         properties:
           action:
             type: string
-            enum: [navigate, back, forward, reload, waitForURL, waitForLoadState]
+            enum: [navigate, back, forward, reload, waitForURL, waitForLoadState, switchTab, closeTab]
             description: "The action to perform on the page."
           value:
             type: string
-            description: "Required by navigate (a path relative to the address of the application, never an address) and waitForURL (such a path, or a glob pattern such as **/account/*). Optional for waitForLoadState (load by default, domcontentloaded or networkidle)."
+            description: "Required by navigate (a path relative to the address of the application, never an address) and waitForURL (such a path, or a glob pattern such as **/account/*). Optional for waitForLoadState (load by default, domcontentloaded or networkidle). Required by switchTab: first, last (the tab opened last, other than the current one), a position counted from 1, or a part of the title, a glob pattern or a path of the address of the tab."
           options:
             type: object
             description: "Options of the Playwright method of the action, e.g. {\"timeout\": 30000} or for navigate {\"waitUntil\": \"networkidle\"}. An unknown option fails with the allowed ones."
@@ -150,6 +162,7 @@ keywords:
             type: boolean
             description: "If true, attaches a screenshot of the page after the keyword, whatever its status. Overrides the playwright_debug parameter for this keyword."
         required: [action]
+
 plans:
   - name: "OpenCart - Add a MacBook Air to the cart"
     root:
