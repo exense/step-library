@@ -276,8 +276,10 @@ A [Playwright trace](https://playwright.dev/java/docs/trace-viewer) records each
 ```
 
 - **Write the values in quotes.** YAML reads an unquoted `on` or `off` as a boolean. `true` and `false` are accepted as `on` and `off` all the same.
-- **Open the attachment** with `npx playwright show-trace trace.zip`, or drop it on [trace.playwright.dev](https://trace.playwright.dev): the file stays in the browser.
-- **Put `Playwright_Stop` in an `after`** (see [Plan structure](#plan-structure)): otherwise a failed step skips it, and the trace of the failure is lost.
+- **Open the attachment in Step:** `trace.zip` is attached with the MIME type `application/vnd.step.playwright-trace+zip`, so Step opens it in its embedded Playwright trace viewer. Outside Step, use `npx playwright show-trace trace.zip`, or drop the file on [trace.playwright.dev](https://trace.playwright.dev), where it stays in the browser.
+- **A step failing in the middle is in the trace.** Recording goes on after a failure. The trace attached by `Playwright_Stop` covers the whole session: the steps before, the failed operation with its error, and any step after it.
+- **Put `Playwright_Stop` in an `after`** (see [Plan structure](#plan-structure)). A failed step stops the steps that follow it, `Playwright_Stop` included, unless it is in an `after`, which runs anyway, even when the execution is aborted. Without it, the browser is closed when the session ends and the trace is lost.
+- **A failed `Playwright_Start`** attaches its own trace, if one is recorded, and a screenshot, since no `Playwright_Stop` will follow.
 - **What counts as a failure for `retainOnFailure`** is a Playwright keyword that failed. A Step `assert` on the output of `Playwright_Get` is not a Playwright keyword: use `Playwright_Expect` for checks that should keep the trace.
 - **A trace costs time and space:** it adds a little time to each operation and makes an attachment of a few MB. Prefer `retainOnFailure` to `on` for regular runs, and keep traces out of load tests.
 
@@ -287,7 +289,7 @@ A [Playwright trace](https://playwright.dev/java/docs/trace-viewer) records each
 - contextOptions: {recordVideoDir: "videos", recordVideoSize: {width: 1280, height: 720}}
 ```
 
-The session is recorded into that directory on the agent. `Playwright_Stop` attaches the video as `video.webm` and deletes it from the agent. Without `Playwright_Stop`, the video stays in that directory on the agent, unattached.
+The session is recorded into that directory on the agent. `Playwright_Stop` attaches the video as `video.webm` (`video/webm`, which Step plays in its viewer) and deletes it from the agent. Without `Playwright_Stop`, the video stays in that directory on the agent, unattached.
 
 ### Examples
 
@@ -579,7 +581,7 @@ Use it in performance and monitoring plans to name the steps that matter in busi
 
 - **Business error** (the step is `FAILED`): an element not found in time, or an assertion that does not hold. The application did not behave as expected.
 - **Technical error:** anything else, such as a wrong input, an unknown option, a selector matching several elements, a registry problem, or a call with no browser in the session.
-- **A failed operation keyword attaches `screenshot.png`,** a screenshot of the page at the moment of the failure.
+- **A failed keyword attaches `screenshot.png`,** a screenshot of the page at the moment of the failure.
 - **An input the operation does not use is refused,** as is a missing one it needs. The error names the inputs the operation takes.
 - **Actions wait for their element:** 30 seconds by default, or the `timeout` option. Assertions retry for 5 seconds by default.
 - **Check a result that appears later with `Playwright_Expect`,** which retries. `Playwright_Get` followed by an `assert` reads once, possibly before the page has updated.

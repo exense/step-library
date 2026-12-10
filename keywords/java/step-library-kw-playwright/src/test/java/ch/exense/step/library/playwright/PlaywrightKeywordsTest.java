@@ -440,7 +440,54 @@ public class PlaywrightKeywordsTest {
         act("#name", "fill", "value", "Ada");
         Attachment trace = traceOf(ok("Playwright_Stop", "{}"));
         Assert.assertNotNull("a trace is attached", trace);
-        Assert.assertTrue("the trace is a zip", trace.getHexContent().length() > 1000);
+        Assert.assertEquals("Step opens it in its trace viewer", "application/vnd.step.playwright-trace+zip",
+            trace.getMimeType());
+        Assert.assertTrue("the trace records the action", traceEvents(trace).contains("Ada"));
+    }
+
+    @Test
+    public void aStepFailingInTheMiddleIsInTheTraceOfStop() throws Exception {
+        ok("Playwright_Start", in("applicationId", "shop", "environmentId", "test", "trace", "on"));
+        act("#name", "fill", "value", "Before the failure");
+        Output<JsonObject> failed = run("Playwright_Expect", in("locator", "#result", "assertion", "visible",
+            "options", Map.of("timeout", 200)));
+        Assert.assertEquals(ErrorType.BUSINESS, failed.getError().getType());
+        Assert.assertEquals(PlaywrightKeywords.SCREENSHOT_MIME_TYPE,
+            attachment(failed, PlaywrightKeywords.SCREENSHOT_ATTACHMENT).getMimeType());
+        act("#name", "fill", "value", "After the failure");
+
+        // As in an after: Stop still runs, and its trace covers the whole session, the failure included
+        String events = traceEvents(traceOf(ok("Playwright_Stop", "{}")));
+        Assert.assertTrue(events.contains("Before the failure"));
+        Assert.assertTrue("the failed assertion is recorded with its error",
+            events.contains("\"method\":\"expect\"") && events.contains("\"error\":{\"message\":\"Expect failed"));
+        Assert.assertTrue(events.contains("After the failure"));
+    }
+
+    @Test
+    public void aFailedStartAttachesItsTrace() throws Exception {
+        Output<JsonObject> failed = run("Playwright_Start", in("applicationId", "down", "environmentId", "test",
+            "trace", "retainOnFailure"));
+        Assert.assertNotNull(failed.getError());
+        Attachment trace = traceOf(failed);
+        Assert.assertNotNull("no Playwright_Stop will run: the start attaches its trace", trace);
+        Assert.assertEquals(PlaywrightKeywords.TRACE_MIME_TYPE, trace.getMimeType());
+        Assert.assertTrue(traceEvents(trace).contains("localhost:1"));
+        Assert.assertNotNull(attachment(failed, PlaywrightKeywords.SCREENSHOT_ATTACHMENT));
+    }
+
+    /** The events of a trace: the text of the .trace entries of its zip. */
+    private static String traceEvents(Attachment trace) throws Exception {
+        StringBuilder events = new StringBuilder();
+        try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(
+            step.grid.io.AttachmentHelper.hexStringToByteArray(trace.getHexContent())))) {
+            for (java.util.zip.ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
+                if (entry.getName().endsWith(".trace")) {
+                    events.append(new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            }
+        }
+        return events.toString();
     }
 
     @Test
@@ -464,6 +511,7 @@ public class PlaywrightKeywordsTest {
             act("#name", "fill", "value", "Ada");
             Attachment video = attachment(ok("Playwright_Stop", "{}"), PlaywrightKeywords.VIDEO_ATTACHMENT);
             Assert.assertNotNull("a video is attached", video);
+            Assert.assertEquals(PlaywrightKeywords.VIDEO_MIME_TYPE, video.getMimeType());
             try (java.util.stream.Stream<Path> left = Files.list(videos)) {
                 Assert.assertEquals("the attached video is deleted from the agent", 0, left.count());
             }

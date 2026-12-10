@@ -16,6 +16,7 @@ import com.microsoft.playwright.TimeoutError;
 import com.microsoft.playwright.Tracing;
 import step.core.reports.Measure;
 import step.grid.io.AttachmentHelper;
+import step.reporting.CommonMimeTypes;
 import step.handlers.javahandler.Input;
 import step.handlers.javahandler.Keyword;
 
@@ -58,6 +59,11 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
     static final String ACTION_NAME = "Action_Name";
     static final String TRACE_ATTACHMENT = "trace.zip";
     static final String VIDEO_ATTACHMENT = "video.webm";
+    static final String SCREENSHOT_ATTACHMENT = "screenshot.png";
+    /** The MIME type by which Step opens a trace in its embedded Playwright trace viewer. */
+    static final String TRACE_MIME_TYPE = CommonMimeTypes.APPLICATION_PLAYWRIGHT_TRACE;
+    static final String VIDEO_MIME_TYPE = "video/webm";
+    static final String SCREENSHOT_MIME_TYPE = "image/png";
 
     /** The environment the registry is read from; replaced in the tests. */
     static Function<String, String> registryEnvironment = new PersistentEnvironment();
@@ -101,12 +107,21 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
 
         PlaywrightSession opened = open(setting(spec, "browser", "chromium"), launch, context, traceMode, target,
             sutUrl);
-        // Stored only once the application is open: a failed start leaves no browser behind in the session
+        // Stored only once the application is open: a failed start leaves no browser behind in the session, but
+        // attaches what it recorded, since no Playwright_Stop will
         perform(null, Map.of(), () -> {
             try {
                 return opened.getPage().navigate(sutUrl.toString());
             } catch (RuntimeException e) {
-                opened.close();
+                try {
+                    opened.markFailed();
+                    attachScreenshot(opened);
+                    attach(opened.stopTrace(), TRACE_ATTACHMENT, TRACE_MIME_TYPE);
+                } catch (RuntimeException attachError) {
+                    logger.warn("Could not attach the recordings of the failed start", attachError);
+                } finally {
+                    opened.close();
+                }
                 throw e;
             }
         });
@@ -154,22 +169,25 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
             return;
         }
         try {
-            attach(playwrightSession.stopTrace(), TRACE_ATTACHMENT);
-            attach(playwrightSession.closeVideo(), VIDEO_ATTACHMENT);
+            attach(playwrightSession.stopTrace(), TRACE_ATTACHMENT, TRACE_MIME_TYPE);
+            attach(playwrightSession.closeVideo(), VIDEO_ATTACHMENT, VIDEO_MIME_TYPE);
         } finally {
             playwrightSession.close();
         }
     }
 
-    /** Attaches a file recorded by the session, then deletes it from the agent. */
-    private void attach(Optional<Path> file, String name) {
+    /**
+     * Attaches a file recorded by the session, then deletes it from the agent. The MIME type tells Step how to show
+     * it: a trace with {@link #TRACE_MIME_TYPE} opens in Step's Playwright trace viewer.
+     */
+    private void attach(Optional<Path> file, String name, String mimeType) {
         if (file.isEmpty()) {
             return;
         }
         try {
             try {
                 output.addAttachment(AttachmentHelper.generateAttachmentFromByteArray(Files.readAllBytes(file.get()),
-                    name));
+                    name, mimeType));
             } finally {
                 Files.deleteIfExists(file.get());
             }
@@ -294,14 +312,18 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         PlaywrightSession playwrightSession = session != null ? session.get(PlaywrightSession.class) : null;
         if (playwrightSession != null && !playwrightSession.isClosed()) {
             playwrightSession.markFailed();
-            try {
-                output.addAttachment(AttachmentHelper.generateAttachmentFromByteArray(
-                    playwrightSession.getPage().screenshot(), "screenshot.png"));
-            } catch (RuntimeException screenshotError) {
-                logger.warn("Could not take a screenshot of the failure", screenshotError);
-            }
+            attachScreenshot(playwrightSession);
         }
         return super.onError(e);
+    }
+
+    private void attachScreenshot(PlaywrightSession playwrightSession) {
+        try {
+            output.addAttachment(AttachmentHelper.generateAttachmentFromByteArray(
+                playwrightSession.getPage().screenshot(), SCREENSHOT_ATTACHMENT, SCREENSHOT_MIME_TYPE));
+        } catch (RuntimeException screenshotError) {
+            logger.warn("Could not take a screenshot of the failure", screenshotError);
+        }
     }
 
     // ---- internals ----------------------------------------------------------------------------------------------
