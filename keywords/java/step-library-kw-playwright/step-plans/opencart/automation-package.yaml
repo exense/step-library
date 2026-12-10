@@ -281,3 +281,285 @@ plans:
                   - callKeyword:
                       nodeName: "Close the shop"
                       keyword: "Playwright_Stop"
+
+  # Browses a category while recording a video: Playwright_Stop attaches it as video.webm.
+  - name: "OpenCart - Browse the desktops on video"
+    root:
+      testCase:
+        children:
+          - sequence:
+              before:
+                steps:
+                  - callKeyword:
+                      nodeName: "Open the shop, recording a video"
+                      keyword: "Playwright_Start"
+                      inputs:
+                        - applicationId: "opencart"
+                        - environmentId: "demo"
+                        - contextOptions: {recordVideoDir: "videos", viewportSize: {width: 1280, height: 720}, recordVideoSize: {width: 1280, height: 720}}
+              children:
+                - callKeyword:
+                    nodeName: "Open the Desktops menu"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: 'role=link[name="Desktops"]'
+                      - action: "hover"
+                - callKeyword:
+                    nodeName: "Show all desktops"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: 'role=link[name="Show All Desktops"]'
+                      - action: "click"
+                - callKeyword:
+                    nodeName: "Desktops shown"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - assertion: "hasTitle"
+                      - expected: "Desktops"
+                - callKeyword:
+                    nodeName: "Twelve products listed"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - locator: ".product-thumb"
+                      - assertion: "hasCount"
+                      - expected: "12"
+                - callKeyword:
+                    nodeName: "Sort by price, lowest first"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: "#input-sort"
+                      - action: "select"
+                      - value: "Price (Low > High)"
+                - callKeyword:
+                    nodeName: "Sorted by price"
+                    keyword: "Playwright_Page"
+                    inputs:
+                      - action: "waitForURL"
+                      - value: "**/desktops?sort=p.price&order=ASC"
+                - callKeyword:
+                    nodeName: "Cheapest product first"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - locator: ".product-thumb h4 >> nth=0"
+                      - assertion: "hasText"
+                      - expected: "Canon EOS 5D"
+                - callKeyword:
+                    nodeName: "Show as a list"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: "#list-view"
+                      - action: "click"
+                - callKeyword:
+                    nodeName: "Back to the home page"
+                    keyword: "Playwright_Page"
+                    inputs:
+                      - action: "navigate"
+                      - value: "index.php?route=common/home"
+                - callKeyword:
+                    nodeName: "Home page shown"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - assertion: "hasTitle"
+                      - expected: "Your Store"
+              # Runs also when a step fails or the execution is aborted.
+              after:
+                steps:
+                  - callKeyword:
+                      nodeName: "Close the shop, attaching the video"
+                      keyword: "Playwright_Stop"
+
+  # Checks the validation of the contact form, without ever sending it: a valid form would send an e-mail.
+  - name: "OpenCart - Contact form validation"
+    root:
+      testCase:
+        children:
+          - sequence:
+              before:
+                steps:
+                  - callKeyword:
+                      nodeName: "Open the shop"
+                      keyword: "Playwright_Start"
+                      inputs:
+                        - applicationId: "opencart"
+                        - environmentId: "demo"
+                        - trace: "retainOnFailure"
+              children:
+                - callKeyword:
+                    nodeName: "Open the contact page"
+                    keyword: "Playwright_Page"
+                    inputs:
+                      - action: "navigate"
+                      - value: "index.php?route=information/contact"
+                - callKeyword:
+                    nodeName: "Contact page shown"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - assertion: "hasTitle"
+                      - expected: "Contact Us"
+                - callKeyword:
+                    nodeName: "Submit the empty form"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: 'role=button[name="Submit"]'
+                      - action: "click"
+                - callKeyword:
+                    nodeName: "Three fields refused"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - locator: "#content .text-danger"
+                      - assertion: "hasCount"
+                      - expected: "3"
+                      # A screenshot of the refused form, whatever the outcome of the step
+                      - debug: true
+                - callKeyword:
+                    nodeName: "The name is required"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - locator: "#input-name ~ .text-danger"
+                      - assertion: "hasText"
+                      - expected: "Name must be between 3 and 32 characters!"
+                - callKeyword:
+                    nodeName: "Enter a name"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: "#input-name"
+                      - action: "fill"
+                      - value: "Ada Lovelace"
+                - callKeyword:
+                    nodeName: "Enter an invalid e-mail address"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: "#input-email"
+                      - action: "fill"
+                      - value: "not-an-address"
+                - callKeyword:
+                    nodeName: "Enter the enquiry"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: "#input-enquiry"
+                      - action: "fill"
+                      - value: "Do you ship to Switzerland?"
+                - callKeyword:
+                    nodeName: "Submit the form"
+                    keyword: "Playwright_Action"
+                    inputs:
+                      - locator: 'role=button[name="Submit"]'
+                      - action: "click"
+                - callKeyword:
+                    nodeName: "Only the e-mail address refused"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - locator: "#input-email ~ .text-danger"
+                      - assertion: "containsText"
+                      - expected: "does not appear to be valid"
+                - callKeyword:
+                    nodeName: "The name is accepted"
+                    keyword: "Playwright_Expect"
+                    inputs:
+                      - locator: "#input-name ~ .text-danger"
+                      - assertion: "visible"
+                      - not: true
+                - callKeyword:
+                    nodeName: "Read the name kept by the form"
+                    keyword: "Playwright_Get"
+                    inputs:
+                      - locator: "#input-name"
+                      - property: "value"
+                    children:
+                      - assert:
+                          actual: "value"
+                          operator: "EQUALS"
+                          expected: "Ada Lovelace"
+              # Runs also when a step fails or the execution is aborted.
+              after:
+                steps:
+                  - callKeyword:
+                      nodeName: "Close the shop"
+                      keyword: "Playwright_Stop"
+
+  # Measures the response times of the catalogue for two users, three rounds each. Every user has its own session,
+  # hence its own browser, opened once. No trace, video or slowMo: they would add to the measured times.
+  - name: "OpenCart - Catalogue response times"
+    root:
+      threadGroup:
+        users: 2
+        iterations: 1
+        children:
+          # A thread group has no implicit session: the session control keeps the browser of each user.
+          - session:
+              children:
+                - sequence:
+                    before:
+                      steps:
+                        - callKeyword:
+                            nodeName: "Open the shop"
+                            keyword: "Playwright_Start"
+                            inputs:
+                              - applicationId: "opencart"
+                              - environmentId: "demo"
+                              - timeout: 15000
+                    children:
+                      - for:
+                          nodeName: "Rounds 1 to 3"
+                          start: 1
+                          end: 3
+                          inc: 1
+                          item: "round"
+                          children:
+                            - callKeyword:
+                                nodeName: "Home page"
+                                keyword: "Playwright_Page"
+                                inputs:
+                                  - action: "navigate"
+                                  - value: "index.php?route=common/home"
+                                  - Action_Name: "Home page"
+                            - callKeyword:
+                                nodeName: "Home page shown"
+                                keyword: "Playwright_Expect"
+                                inputs:
+                                  - assertion: "hasTitle"
+                                  - expected: "Your Store"
+                            - callKeyword:
+                                nodeName: "Category"
+                                keyword: "Playwright_Page"
+                                inputs:
+                                  - action: "navigate"
+                                  - value: "desktops"
+                                  - Action_Name: "Category"
+                            - callKeyword:
+                                nodeName: "Category shown"
+                                keyword: "Playwright_Expect"
+                                inputs:
+                                  - assertion: "hasTitle"
+                                  - expected: "Desktops"
+                            - callKeyword:
+                                nodeName: "Search"
+                                keyword: "Playwright_Page"
+                                inputs:
+                                  - action: "navigate"
+                                  - value: "index.php?route=product/search&search=iPhone"
+                                  - Action_Name: "Search"
+                            - callKeyword:
+                                nodeName: "Search results shown"
+                                keyword: "Playwright_Expect"
+                                inputs:
+                                  - assertion: "hasTitle"
+                                  - expected: "Search - iPhone"
+                            - callKeyword:
+                                nodeName: "Product page"
+                                keyword: "Playwright_Action"
+                                inputs:
+                                  - locator: 'h4 >> text="iPhone"'
+                                  - action: "click"
+                                  - Action_Name: "Product page"
+                            - callKeyword:
+                                nodeName: "Product page shown"
+                                keyword: "Playwright_Expect"
+                                inputs:
+                                  - assertion: "hasTitle"
+                                  - expected: "iPhone"
+                    after:
+                      steps:
+                        - callKeyword:
+                            nodeName: "Close the shop"
+                            keyword: "Playwright_Stop"
