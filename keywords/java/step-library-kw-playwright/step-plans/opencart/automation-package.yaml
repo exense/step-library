@@ -178,14 +178,18 @@ plans:
     root:
       testCase:
         children:
-          - session:
+          # The test case runs its children in a session, which keeps the browser between the keyword calls. Its own
+          # before and after would run outside that session: Start and Stop go in those of a sequence inside it.
+          - sequence:
+              before:
+                steps:
+                  - callKeyword:
+                      nodeName: "Open the shop"
+                      keyword: "Playwright_Start"
+                      inputs:
+                        - applicationId: "opencart"
+                        - environmentId: "demo"
               children:
-                - callKeyword:
-                    nodeName: "Open the shop"
-                    keyword: "Playwright_Start"
-                    inputs:
-                      - applicationId: "opencart"
-                      - environmentId: "demo"
                 - callKeyword:
                     nodeName: "Enter the search term"
                     keyword: "Playwright_Action"
@@ -281,6 +285,9 @@ plans:
                       - locator: '#content form input[name^="quantity"]'
                       - assertion: "hasValue"
                       - expected: "2"
-                - callKeyword:
-                    nodeName: "Close the shop"
-                    keyword: "Playwright_Stop"
+              # Runs also when a step fails or the execution is aborted.
+              after:
+                steps:
+                  - callKeyword:
+                      nodeName: "Close the shop"
+                      keyword: "Playwright_Stop"

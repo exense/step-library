@@ -4,7 +4,7 @@
 
 ## What the plan shows
 
-- Every Playwright call is inside a `session`: `Playwright_Start` comes first and `Playwright_Stop` last.
+- A `testCase` runs its children in a session, which keeps the browser between the keyword calls, so the plan needs no `session` node. `Playwright_Start` and `Playwright_Stop` are in the `before` and `after` of a `sequence` inside the test case, not in those of the test case itself: these run outside its session. `after` runs even when a step fails or the execution is aborted, so the browser is always closed.
 - `Playwright_Start` takes only `applicationId: opencart` and `environmentId: demo`. The shop's address comes from the application registry, and the package never holds it.
 - Each step that changes the page is followed by a `Playwright_Expect` on the new page, here its title. Only then does `Playwright_Get` read the price once and an `assert` check it.
 - `h4 >> text="MacBook Air"` narrows the product link to its heading, because `role=link[name="MacBook Air"]` matches two links.
@@ -39,6 +39,6 @@ applications:
             startTimeoutMs: 60000
 ```
 
-The first run on an agent downloads the Playwright browsers, so `Playwright_Start` takes about a minute.
+`Playwright_Start` took about a minute on each run on an agent of the `java` pool.
 
 The price and the product names are those of the demo shop's data. If that data changes, the plan fails at the step that reads them.
