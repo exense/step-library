@@ -51,3 +51,11 @@ never a script, and a script is a step a business user cannot read or edit in th
 - **Tests in CI:** they download Chromium and need its system libraries; tag them `LocalOnly` or check the build
   agents.
 - **A plain-URL mode:** `Playwright_Start` works only with the application registry.
+- **Upgrading a package to a new release (step-mcp-server, `step_add_keyword_library`):** for a package that
+  already has the library, the tool keeps both the jar and the declarations, so the package can never get a newer
+  version through it. Needed from the second release on, once packages generated with the first one exist.
+  - First, a warning when the declarations of a package differ from those in its jar: it finds stale packages
+    without rewriting anything.
+  - Then an input such as `refresh: true`: download the pinned version again, replace the jar, replace the
+    declarations of the keywords the jar declares, leave other keywords and the plans as they are, report the
+    declarations that changed, and validate the package.
