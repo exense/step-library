@@ -86,21 +86,16 @@ A complete plan, which passed on a Step agent, is in [`step-plans/opencart`](ste
 
 ## Packaging
 
-The build produces two artifacts:
+The jar holds the keywords and the Playwright driver for every platform (about 200 MB). The schemas of the keywords, with their enums and the description of each input, are given by their `@Keyword(schema = ...)` annotations (`KeywordSchemas`).
 
-| Artifact | Holds | Use |
-|---|---|---|
-| `step-library-kw-playwright-<version>.jar` | The keywords and the Playwright driver for every platform (about 200 MB), and their declarations in `automation-package.yaml` | To copy into the package of the plans |
-| `step-library-kw-playwright-<version>-automation-package.jar` (classifier `automation-package`) | At its root, the declarations and the jar, renamed `step-library-kw-playwright.jar` | To deploy the keywords on their own |
-
-**Deployed on their own.** Upload `step-library-kw-playwright-<version>-automation-package.jar` as an automation package, or give Step its Maven coordinate, `mvn:ch.exense.step.library:step-library-kw-playwright:<version>:automation-package:jar`. Its six keywords, with their full schemas, are then available to every plan of the project. Do not upload the plain jar: its declarations name `step-library-kw-playwright.jar` as their `scriptFile`, which a jar alone does not hold, and Step would also register its `@Keyword` methods a second time.
+**Deployed on their own.** Upload the jar as an automation package, or give Step its Maven coordinate, `mvn:ch.exense.step.library:step-library-kw-playwright:<version>`. Step finds the six keywords by their annotations, with their full schemas; they are then available to every plan of the project.
 
 **Copied into the package of the plans,** which keeps that package self-contained. The package then holds:
 
 - `step-library-kw-playwright.jar` at its root: the jar, renamed.
-- In its `automation-package.yaml`, under `keywords:`, the declarations of the jar's `automation-package.yaml`, copied unchanged. The schemas list the enums, so the plan editor shows drop-down lists and the description of each input.
+- In its `automation-package.yaml`, under `keywords:`, a `GeneralScript` declaration of each keyword, with `scriptFile: step-library-kw-playwright.jar` and the schema of its annotation: Step does not look for keywords in a jar inside a package.
 
-The [OpenCart examples](step-plans/opencart) are packaged this way. The Step MCP tool `step_add_keyword_library` with `library: playwright` does both: it downloads the jar and copies the declarations it reads from it.
+The [OpenCart examples](step-plans/opencart) are packaged this way. The Step MCP tool `step_add_keyword_library` with `library: playwright` does both: it downloads the jar and writes the declarations of its catalogue, a copy of `KeywordSchemas` to update with each release that changes an operation or an input.
 
 ## The application registry
 

@@ -61,29 +61,4 @@
 		</dependency>
 	</dependencies>
 
-	<build>
-		<plugins>
-			<!-- Attaches the deployable automation package (classifier automation-package, type jar): runs in the package
-			     phase after the shade plugin of the parent, so it packs the shaded jar -->
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-assembly-plugin</artifactId>
-				<version>3.7.1</version>
-				<executions>
-					<execution>
-						<id>automation-package</id>
-						<phase>package</phase>
-						<goals>
-							<goal>single</goal>
-						</goals>
-						<configuration>
-							<descriptors>
-								<descriptor>src/assembly/automation-package.xml</descriptor>
-							</descriptors>
-						</configuration>
-					</execution>
-				</executions>
-			</plugin>
-		</plugins>
-	</build>
 </project>

@@ -7,6 +7,7 @@ import ch.exense.step.registry.ExecutionContext;
 import ch.exense.step.registry.LaunchSpec;
 import ch.exense.step.registry.PersistentEnvironment;
 import ch.exense.step.registry.RegistryException;
+import com.google.gson.reflect.TypeToken;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
@@ -17,11 +18,12 @@ import com.microsoft.playwright.Tracing;
 import step.core.reports.Measure;
 import step.grid.io.AttachmentHelper;
 import step.reporting.CommonMimeTypes;
-import step.handlers.javahandler.Input;
+import step.handlers.javahandler.JsonObjectMapper;
 import step.handlers.javahandler.Keyword;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Type;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -78,16 +80,18 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
 
     // ---- lifecycle ----------------------------------------------------------------------------------------------
 
-    @Keyword(name = "Playwright_Start", description = "Opens the web application given by the applicationId and "
+    @Keyword(name = "Playwright_Start", schema = KeywordSchemas.START,
+        description = "Opens the web application given by the applicationId and "
         + "environmentId of the application registry in a browser, and keeps it in the session for the other "
         + "Playwright keywords. Optionally takes Playwright launch and context options, and records a trace that "
         + "Playwright_Stop attaches.")
-    public void start(@Input(name = "applicationId", required = true) String applicationId,
-                      @Input(name = "environmentId", required = true) String environmentId,
-                      @Input(name = "launchOptions") Map<String, Object> launchOptions,
-                      @Input(name = "contextOptions") Map<String, Object> contextOptions,
-                      @Input(name = "trace") String trace,
-                      @Input(name = "timeout") Integer timeout) {
+    public void start() {
+        String applicationId = requiredString("applicationId");
+        String environmentId = requiredString("environmentId");
+        Map<String, Object> launchOptions = optional("launchOptions", OPTIONS);
+        Map<String, Object> contextOptions = optional("contextOptions", OPTIONS);
+        String trace = optional("trace", String.class);
+        Integer timeout = optional("timeout", Integer.class);
         PlaywrightSession existing = session.get(PlaywrightSession.class);
         if (existing != null && !existing.isClosed()) {
             throw new IllegalStateException("A browser is already open in this session. Call Playwright_Stop first.");
@@ -148,6 +152,28 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         output.add("registryRevision", spec.registryRevision());
     }
 
+    // ---- inputs ---------------------------------------------------------------------------------------------------
+
+    /** The type of the options inputs, mapped as Step maps an {@code @Input Map<String, Object>} parameter. */
+    private static final Type OPTIONS = new TypeToken<Map<String, Object>>() { }.getType();
+
+    /**
+     * The input of that name, converted as Step converts an {@code @Input} parameter, or null when not given. The
+     * keywords read their inputs themselves: their schemas, given by {@code @Keyword(schema = ...)}, cannot be
+     * combined with {@code @Input} parameters.
+     */
+    @SuppressWarnings("unchecked")
+    private <T> T optional(String name, Type type) {
+        return input.containsKey(name) ? (T) JsonObjectMapper.jsonValueToJavaObject(input.get(name), type) : null;
+    }
+
+    private String requiredString(String name) {
+        if (!input.containsKey(name)) {
+            throw new RuntimeException("Missing required input '" + name + "'");
+        }
+        return optional(name, String.class);
+    }
+
     private static void refuse(Map<String, Object> options, String option, String reason) {
         if (options != null && options.containsKey(option)) {
             throw new IllegalArgumentException("The context option '" + option + "' cannot be given to "
@@ -177,7 +203,8 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         }
     }
 
-    @Keyword(name = "Playwright_Stop", description = "Closes the browser opened by Playwright_Start, attaching the "
+    @Keyword(name = "Playwright_Stop", schema = KeywordSchemas.STOP,
+        description = "Closes the browser opened by Playwright_Start, attaching the "
         + "trace as trace.zip and the video as video.webm if Playwright_Start records them. Does nothing if no browser "
         + "is open.")
     public void stop() {
@@ -215,17 +242,19 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
 
     // ---- operations ---------------------------------------------------------------------------------------------
 
-    @Keyword(name = "Playwright_Action", description = "Acts on the element given by its Playwright selector: click, "
+    @Keyword(name = "Playwright_Action", schema = KeywordSchemas.ACTION,
+        description = "Acts on the element given by its Playwright selector: click, "
         + "dblclick, hover, fill, type, press, check, uncheck, select, clear, focus, scrollIntoView, upload or "
         + "dragTo. The action waits until the element can take it.")
-    public void action(@Input(name = "locator", required = true) String locator,
-                       @Input(name = "action", required = true) String action,
-                       @Input(name = "frame") String frame,
-                       @Input(name = "value") String value,
-                       @Input(name = "target") String target,
-                       @Input(name = "options") Map<String, Object> options,
-                       @Input(name = ACTION_NAME) String actionName,
-                       @Input(name = DEBUG) Boolean debug) {
+    public void action() {
+        String locator = requiredString("locator");
+        String action = requiredString("action");
+        String frame = optional("frame", String.class);
+        String value = optional("value", String.class);
+        String target = optional("target", String.class);
+        Map<String, Object> options = optional("options", OPTIONS);
+        String actionName = optional(ACTION_NAME, String.class);
+        Boolean debug = optional(DEBUG, Boolean.class);
         this.debug = debug;
         ElementAction operation = Operation.parse(ElementAction.values(), action, "action");
         Call call = new Call(requireSession(), "Playwright_Action", "action", operation, locator, frame,
@@ -236,16 +265,18 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         });
     }
 
-    @Keyword(name = "Playwright_Get", description = "Reads a property of the element given by its Playwright "
+    @Keyword(name = "Playwright_Get", schema = KeywordSchemas.GET,
+        description = "Reads a property of the element given by its Playwright "
         + "selector, returned as the output value: text, value, attribute (given by name), count, visible, enabled or "
         + "checked. It reads once: to wait for a value, use Playwright_Expect.")
-    public void get(@Input(name = "locator", required = true) String locator,
-                    @Input(name = "property", required = true) String property,
-                    @Input(name = "frame") String frame,
-                    @Input(name = "name") String name,
-                    @Input(name = "options") Map<String, Object> options,
-                    @Input(name = ACTION_NAME) String actionName,
-                    @Input(name = DEBUG) Boolean debug) {
+    public void get() {
+        String locator = requiredString("locator");
+        String property = requiredString("property");
+        String frame = optional("frame", String.class);
+        String name = optional("name", String.class);
+        Map<String, Object> options = optional("options", OPTIONS);
+        String actionName = optional(ACTION_NAME, String.class);
+        Boolean debug = optional(DEBUG, Boolean.class);
         this.debug = debug;
         ElementProperty operation = Operation.parse(ElementProperty.values(), property, "property");
         Call call = new Call(requireSession(), "Playwright_Get", "property", operation, locator, frame,
@@ -260,18 +291,20 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         }
     }
 
-    @Keyword(name = "Playwright_Expect", description = "Asserts on the element given by its Playwright selector "
+    @Keyword(name = "Playwright_Expect", schema = KeywordSchemas.EXPECT,
+        description = "Asserts on the element given by its Playwright selector "
         + "(hasText, containsText, hasValue, hasCount, visible, hidden, enabled, checked) or on the page (hasURL, "
         + "hasTitle), retrying until it holds or the timeout option (5 seconds by default) expires. With not, the "
         + "assertion must not hold.")
-    public void expect(@Input(name = "locator") String locator,
-                       @Input(name = "assertion", required = true) String assertion,
-                       @Input(name = "frame") String frame,
-                       @Input(name = "expected") String expected,
-                       @Input(name = "not", defaultValue = "false") Boolean not,
-                       @Input(name = "options") Map<String, Object> options,
-                       @Input(name = ACTION_NAME) String actionName,
-                       @Input(name = DEBUG) Boolean debug) {
+    public void expect() {
+        String locator = optional("locator", String.class);
+        String assertion = requiredString("assertion");
+        String frame = optional("frame", String.class);
+        String expected = optional("expected", String.class);
+        Boolean not = optional("not", Boolean.class);
+        Map<String, Object> options = optional("options", OPTIONS);
+        String actionName = optional(ACTION_NAME, String.class);
+        Boolean debug = optional(DEBUG, Boolean.class);
         this.debug = debug;
         Assertion operation = Operation.parse(Assertion.values(), assertion, "assertion");
         Call call = new Call(requireSession(), "Playwright_Expect", "assertion", operation, locator, frame,
@@ -282,15 +315,17 @@ public class PlaywrightKeywords extends AbstractEnhancedKeyword {
         });
     }
 
-    @Keyword(name = "Playwright_Page", description = "Acts on the page: navigate (to the path given as value, "
+    @Keyword(name = "Playwright_Page", schema = KeywordSchemas.PAGE,
+        description = "Acts on the page: navigate (to the path given as value, "
         + "relative to the address of the application), back, forward, reload, waitForURL (path or glob pattern as "
         + "value), waitForLoadState (load, domcontentloaded or networkidle as value), switchTab (to the tab given as "
         + "value, waiting for it) or closeTab.")
-    public void page(@Input(name = "action", required = true) String action,
-                     @Input(name = "value") String value,
-                     @Input(name = "options") Map<String, Object> options,
-                     @Input(name = ACTION_NAME) String actionName,
-                     @Input(name = DEBUG) Boolean debug) {
+    public void page() {
+        String action = requiredString("action");
+        String value = optional("value", String.class);
+        Map<String, Object> options = optional("options", OPTIONS);
+        String actionName = optional(ACTION_NAME, String.class);
+        Boolean debug = optional(DEBUG, Boolean.class);
         this.debug = debug;
         PageAction operation = Operation.parse(PageAction.values(), action, "action");
         Call call = new Call(requireSession(), "Playwright_Page", "action", operation, null, null,

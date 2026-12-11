@@ -20,13 +20,11 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
- * The published declarations ({@code automation-package.yaml}) against the schemas Step generates from the
- * {@code @Input} parameters, and their enums against the operation enums: one statement of each input and of each
- * operation, checked here instead of kept in sync by hand.
+ * The schemas of the keywords ({@code @Keyword(schema = ...)}, from {@link KeywordSchemas}) as Step reads them, and
+ * their enums against the operation enums: one statement of each operation, checked here instead of kept in sync by
+ * hand.
  */
 public class PlaywrightKeywordsSchemaTest {
-
-    static final String JAR = "step-library-kw-playwright.jar";
 
     /** The enum inputs of the declarations, by keyword and input, and the operations they must list. */
     private static final Map<String, Operation[]> ENUMS = Map.of(
@@ -54,18 +52,18 @@ public class PlaywrightKeywordsSchemaTest {
         return schemas;
     }
 
-    @SuppressWarnings("unchecked")
-    static Map<String, Map<String, Object>> declared() throws Exception {
-        try (InputStream in = PlaywrightKeywordsSchemaTest.class.getResourceAsStream("/automation-package.yaml")) {
-            Map<String, Object> descriptor = new Yaml().load(in);
-            Map<String, Map<String, Object>> declarations = new HashMap<>();
-            for (Map<String, Object> entry : (List<Map<String, Object>>) descriptor.get("keywords")) {
-                Map<String, Object> script = (Map<String, Object>) entry.get("GeneralScript");
-                Assert.assertEquals(JAR, script.get("scriptFile"));
-                declarations.put((String) script.get("name"), script);
+    /** Each keyword's description and schema, as given by its annotation. */
+    static Map<String, Map<String, Object>> declared() {
+        Map<String, Map<String, Object>> declarations = new HashMap<>();
+        for (Method method : PlaywrightKeywords.class.getMethods()) {
+            Keyword keyword = method.getAnnotation(Keyword.class);
+            if (keyword != null) {
+                // JSON is YAML
+                declarations.put(keyword.name(), Map.of("description", keyword.description(),
+                    "schema", new Yaml().load(keyword.schema())));
             }
-            return declarations;
         }
+        return declarations;
     }
 
     @SuppressWarnings("unchecked")
@@ -85,23 +83,28 @@ public class PlaywrightKeywordsSchemaTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    public void declarationsMatchTheKeywordInputs() throws Exception {
+    public void stepReadsTheSchemasOfTheAnnotations() throws Exception {
         Map<String, JsonObject> generated = generated();
         Map<String, Map<String, Object>> declared = declared();
-        Assert.assertEquals(new TreeSet<>(generated.keySet()), new TreeSet<>(declared.keySet()));
-
+        Assert.assertEquals(Set.of("Playwright_Start", "Playwright_Stop", "Playwright_Action", "Playwright_Get",
+            "Playwright_Expect", "Playwright_Page"), generated.keySet());
         for (Map.Entry<String, JsonObject> keyword : generated.entrySet()) {
-            Map<String, Object> schema = (Map<String, Object>) declared.get(keyword.getKey()).get("schema");
             Map<String, Map<String, Object>> properties = properties(declared.get(keyword.getKey()));
-            Assert.assertEquals(keyword.getKey(), keys(keyword.getValue(), "properties"),
-                new TreeSet<>(properties.keySet()));
-            Assert.assertEquals(keyword.getKey(), keys(keyword.getValue(), "required"),
-                new TreeSet<>((List<String>) schema.get("required")));
-            for (String property : properties.keySet()) {
-                Assert.assertEquals(keyword.getKey() + "." + property,
-                    keyword.getValue().getJsonObject("properties").getJsonObject(property).getString("type"),
-                    properties.get(property).get("type"));
-            }
+            Assert.assertEquals(keyword.getKey(), new TreeSet<>(properties.keySet()),
+                keys(keyword.getValue(), "properties"));
+            Assert.assertTrue(keyword.getKey() + " requires only its inputs",
+                properties.keySet().containsAll(keys(keyword.getValue(), "required")));
+            properties.forEach((name, property) -> Assert.assertNotNull(keyword.getKey() + "." + name,
+                property.get("type")));
+        }
+    }
+
+    @Test
+    public void theDescriptorDeclaresNoKeyword() throws Exception {
+        try (InputStream in = PlaywrightKeywordsSchemaTest.class.getResourceAsStream("/automation-package.yaml")) {
+            Map<String, Object> descriptor = new Yaml().load(in);
+            Assert.assertFalse("Step would register the annotated keywords a second time",
+                descriptor.containsKey("keywords"));
         }
     }
 
