@@ -1,0 +1,4 @@
+# The jar is an automation package of its own: uploaded to Step as it is, it gives the Playwright keywords, which
+# Step finds by their @Keyword annotations, with the input schemas of their @Keyword(schema = ...) (KeywordSchemas).
+version: 1.3.0
+name: "Playwright keywords"

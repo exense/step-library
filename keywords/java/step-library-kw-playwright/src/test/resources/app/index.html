@@ -1,0 +1,71 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Register</title></head>
+<body>
+<form id="form">
+  <label>Full name <input id="name" placeholder="Your name"></label>
+  <label for="email">E-mail</label> <input id="email" type="email" data-testid="email">
+  <label>Country
+    <select id="country"><option value="ch">Switzerland</option><option value="fr">France</option></select>
+  </label>
+  <label><input id="terms" type="checkbox"> I accept the terms</label>
+  <button id="register" type="button">Register</button>
+  <button id="disabled" type="button" disabled>Unavailable</button>
+</form>
+<p id="result" hidden></p>
+
+<div id="playground">
+  <button id="double" type="button">Double</button>
+  <button id="menu" type="button">Menu</button>
+  <span id="hovered">Hover me</span>
+  <input id="file" type="file" aria-label="Attachment">
+  <div id="source" draggable="true">Drag me</div>
+  <div id="target" style="width: 100px; height: 40px">Drop here</div>
+  <a id="profile" href="account/profile.html">Profile</a>
+  <a id="help-link" href="help.html" target="_blank">Help</a>
+  <button id="broken" type="button">Broken</button>
+</div>
+<iframe id="checkout" name="checkout" src="frame.html" style="height: 120px"></iframe>
+<ul id="events"></ul>
+<div style="height: 3000px"></div>
+<p id="far">Far below</p>
+<script>
+  // The confirmation appears later, like an answer from a server.
+  document.getElementById('register').addEventListener('click', () => {
+    const name = document.getElementById('name').value;
+    const terms = document.getElementById('terms').checked;
+    const country = document.getElementById('country').value;
+    setTimeout(() => {
+      const result = document.getElementById('result');
+      result.textContent = terms ? 'Welcome ' + name + ' (' + country + ')' : 'Please accept the terms';
+      result.hidden = false;
+    }, 300);
+  });
+
+  // The size of the page and the language of the browser, set by the context options of Playwright_Start.
+  document.body.insertAdjacentHTML('beforeend', '<p id="environment">' + innerWidth + 'x' + innerHeight + ' ' + navigator.language + '</p>');
+
+  // Each event observed by the tests is listed under #events.
+  const log = text => {
+    const item = document.createElement('li');
+    item.textContent = text;
+    document.getElementById('events').appendChild(item);
+  };
+  const on = (id, type, text) => document.getElementById(id).addEventListener(type, e => log(text(e)));
+  on('double', 'dblclick', () => 'dblclick');
+  document.getElementById('menu').addEventListener('contextmenu', e => { e.preventDefault(); log('contextmenu'); });
+  on('hovered', 'mouseenter', () => 'hover');
+  on('email', 'focus', () => 'focus email');
+  on('name', 'keydown', e => 'key ' + e.key);
+  on('file', 'change', e => 'file ' + e.target.files[0].name);
+  document.getElementById('target').addEventListener('dragover', e => e.preventDefault());
+  on('target', 'drop', () => 'dropped');
+
+  // A failure of the page: a console error, then an uncaught exception.
+  document.getElementById('broken').addEventListener('click', () => {
+    console.error('Something broke');
+    setTimeout(() => { throw new Error('Boom'); }, 0);
+  });
+</script>
+</body>
+</html>
