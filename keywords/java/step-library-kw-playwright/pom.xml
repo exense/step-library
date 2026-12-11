@@ -63,7 +63,7 @@
 
 	<build>
 		<plugins>
-			<!-- Attaches the deployable automation package (classifier automation-package, type zip): runs in the package
+			<!-- Attaches the deployable automation package (classifier automation-package, type jar): runs in the package
 			     phase after the shade plugin of the parent, so it packs the shaded jar -->
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>

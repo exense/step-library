@@ -91,9 +91,9 @@ The build produces two artifacts:
 | Artifact | Holds | Use |
 |---|---|---|
 | `step-library-kw-playwright-<version>.jar` | The keywords and the Playwright driver for every platform (about 200 MB), and their declarations in `automation-package.yaml` | To copy into the package of the plans |
-| `step-library-kw-playwright-<version>-automation-package.zip` (classifier `automation-package`) | At its root, the declarations and the jar, renamed `step-library-kw-playwright.jar` | To deploy the keywords on their own |
+| `step-library-kw-playwright-<version>-automation-package.jar` (classifier `automation-package`) | At its root, the declarations and the jar, renamed `step-library-kw-playwright.jar` | To deploy the keywords on their own |
 
-**Deployed on their own.** Upload the zip as an automation package, or give Step its Maven coordinate, `mvn:ch.exense.step.library:step-library-kw-playwright:<version>:automation-package:zip`. Its six keywords, with their full schemas, are then available to every plan of the project. Do not upload the jar itself: its declarations name `step-library-kw-playwright.jar` as their `scriptFile`, which a jar alone does not hold, and Step would also register its `@Keyword` methods a second time.
+**Deployed on their own.** Upload `step-library-kw-playwright-<version>-automation-package.jar` as an automation package, or give Step its Maven coordinate, `mvn:ch.exense.step.library:step-library-kw-playwright:<version>:automation-package:jar`. Its six keywords, with their full schemas, are then available to every plan of the project. Do not upload the plain jar: its declarations name `step-library-kw-playwright.jar` as their `scriptFile`, which a jar alone does not hold, and Step would also register its `@Keyword` methods a second time.
 
 **Copied into the package of the plans,** which keeps that package self-contained. The package then holds:
 

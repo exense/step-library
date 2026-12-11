@@ -1,6 +1,6 @@
 # The declarations of the Playwright keywords, to copy into the automation package using them, next to
 # step-library-kw-playwright.jar copied to the root of that package. The build also packs them with the jar into
-# the automation-package zip, to deploy the keywords on their own. The plans call the keywords within a Session:
+# the automation-package jar, to deploy the keywords on their own. The plans call the keywords within a Session:
 # Playwright_Start first, Playwright_Stop last.
 # The schemas mirror the @Input parameters of PlaywrightKeywords and the ids of its operation enums;
 # PlaywrightKeywordsSchemaTest keeps them in sync. The Step plan editor shows each enum as a drop-down list and each

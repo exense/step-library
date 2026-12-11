@@ -2,11 +2,11 @@
           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:schemaLocation="http://maven.apache.org/ASSEMBLY/2.2.0 https://maven.apache.org/xsd/assembly-2.2.0.xsd">
 	<!-- The keywords as an automation package to deploy on its own: the declarations and the jar they name, at the
-	     root of a zip, as the Step CLI packs a package folder. The jar alone is not a deployable package: its
+	     root of a jar, as the Step CLI packs a package folder. The jar alone is not a deployable package: its
 	     declarations name step-library-kw-playwright.jar as their scriptFile. -->
 	<id>automation-package</id>
 	<formats>
-		<format>zip</format>
+		<format>jar</format>
 	</formats>
 	<includeBaseDirectory>false</includeBaseDirectory>
 	<files>
